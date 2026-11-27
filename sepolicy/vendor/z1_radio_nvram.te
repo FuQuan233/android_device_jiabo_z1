@@ -1,0 +1,22 @@
+type z1_radio_nvram, domain;
+# Retain the executable label used by the original Z1 NVRAM reader.
+type z1_bt_nvram_exec, exec_type, vendor_file_type, file_type;
+type z1_emmc_block_device, dev_type;
+type z1_wifi_nvram_file, file_type;
+domain_auto_trans(init, z1_bt_nvram_exec, z1_radio_nvram)
+
+allow vendor_init z1_emmc_block_device:blk_file getattr;
+allow vendor_init tmpfs:dir { add_name write };
+allow vendor_init z1_wifi_nvram_file:dir create_dir_perms;
+allow z1_radio_nvram block_device:dir search;
+allow z1_radio_nvram z1_emmc_block_device:blk_file { open read };
+allow z1_radio_nvram vendor_data_file:dir search;
+allow z1_radio_nvram { z1_bt_data_file z1_wifi_nvram_file }:dir rw_dir_perms;
+allow z1_radio_nvram { z1_bt_data_file z1_wifi_nvram_file }:file create_file_perms;
+
+allow hal_wifi_default z1_wifi_nvram_file:dir search;
+allow hal_wifi_default z1_wifi_nvram_file:file r_file_perms;
+allow hal_wifi_default z1_wifi_nvram_file:system firmware_load;
+allow kernel z1_wifi_nvram_file:dir search;
+allow kernel z1_wifi_nvram_file:file r_file_perms;
+allow kernel z1_wifi_nvram_file:system firmware_load;

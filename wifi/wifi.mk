@@ -1,4 +1,11 @@
-$(call inherit-product-if-exists, vendor/jiabo/z1-wireless/wireless-vendor.mk)
+# Only package shared radio firmware. Board calibration comes from NVRAM at boot.
+ifneq ($(wildcard vendor/jiabo/z1-wireless/firmware/WIFI_RAM_CODE_SOC),)
+PRODUCT_COPY_FILES += \
+    vendor/jiabo/z1-wireless/firmware/WIFI_RAM_CODE_SOC:$(TARGET_COPY_OUT_VENDOR)/firmware/WIFI_RAM_CODE_SOC \
+    vendor/jiabo/z1-wireless/firmware/WMT_SOC.cfg:$(TARGET_COPY_OUT_VENDOR)/firmware/WMT_SOC.cfg \
+    vendor/jiabo/z1-wireless/firmware/mt6572_82_patch_e1_0_hdr.bin:$(TARGET_COPY_OUT_VENDOR)/firmware/mt6572_82_patch_e1_0_hdr.bin \
+    vendor/jiabo/z1-wireless/firmware/mt6572_82_patch_e1_1_hdr.bin:$(TARGET_COPY_OUT_VENDOR)/firmware/mt6572_82_patch_e1_1_hdr.bin
+endif
 
 PRODUCT_PACKAGES += \
     Z1NetworkStackOverlay \

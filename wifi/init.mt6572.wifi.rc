@@ -3,9 +3,24 @@ on post-fs-data
     mkdir /data/vendor/wifi/wpa 0770 wifi wifi
     mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
     restorecon_recursive /data/vendor/wifi
+    mkdir /data/vendor/bluetooth 0770 bluetooth bluetooth
+    mkdir /data/vendor/bluetooth/z1 0750 root bluetooth
+    mkdir /data/vendor/bluetooth/z1/identity 0700 bluetooth bluetooth
+    restorecon_recursive /data/vendor/bluetooth/z1
+    # The kernel firmware loader reads the calibration from /mnt's tmpfs.
+    mkdir /mnt/z1-wifi-nvram 2750 root wifi
+    restorecon_recursive /mnt/z1-wifi-nvram
+    wait /dev/block/mmcblk0 5
+    exec_start vendor.z1-radio-nvram
     setprop wlan.driver.status unloaded
-    write /sys/module/firmware_class/parameters/path /vendor/firmware
+    write /sys/module/firmware_class/parameters/path /mnt/z1-wifi-nvram,/vendor/firmware
     start vendor.mt6572-wmt
+
+service vendor.z1-radio-nvram /vendor/bin/z1-radio-nvram
+    user root
+    group bluetooth wifi
+    disabled
+    oneshot
 
 service vendor.mt6572-wmt /vendor/bin/mt6572-wmt-dispatcher
     class core

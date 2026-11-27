@@ -12,7 +12,7 @@ $(call inherit-product, vendor/lineage/config/wifionly.mk)
 $(call inherit-product, frameworks/native/build/phone-xhdpi-1024-dalvik-heap.mk)
 $(call inherit-product, device/jiabo/z1/wifi/wifi.mk)
 
-PRODUCT_PACKAGES += android.hardware.bluetooth-service.mt6572 z1-bt-nvram
+PRODUCT_PACKAGES += android.hardware.bluetooth-service.mt6572 z1-radio-nvram
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.bluetooth.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth.xml \
     frameworks/native/data/etc/android.hardware.bluetooth_le.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth_le.xml
