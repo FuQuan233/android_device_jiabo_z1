@@ -1,0 +1,3 @@
+<manifest version="1.0" type="device" target-level="202604">
+    <!-- Vendor HAL packages install their own VINTF fragments. -->
+</manifest>

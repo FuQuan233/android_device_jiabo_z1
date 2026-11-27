@@ -1,0 +1,52 @@
+TARGET_ARCH := arm
+TARGET_ARCH_VARIANT := armv7-a-neon
+TARGET_CPU_VARIANT := cortex-a7
+TARGET_CPU_ABI := armeabi-v7a
+TARGET_CPU_ABI2 := armeabi
+TARGET_BOARD_PLATFORM := mt6572
+TARGET_BOOTLOADER_BOARD_NAME := J72_Z1
+TARGET_NO_BOOTLOADER := true
+TARGET_NO_KERNEL := true
+TARGET_NO_RECOVERY := true
+AB_OTA_UPDATER := false
+
+# Stock eMMC layout, with a 192 MiB vendor image sized for the 226 MiB cache slot.
+BOARD_BOOTIMAGE_PARTITION_SIZE := 6291456
+BOARD_RECOVERYIMAGE_PARTITION_SIZE := 6291456
+BOARD_SYSTEMIMAGE_PARTITION_SIZE := 943718400
+BOARD_VENDORIMAGE_PARTITION_SIZE := 201326592
+BOARD_USERDATAIMAGE_PARTITION_SIZE := 2640183296
+BOARD_FLASH_BLOCK_SIZE := 131072
+# The stock partition table has no metadata partition.
+BOARD_ROOT_EXTRA_FOLDERS += metadata
+TARGET_USERIMAGES_USE_EXT4 := true
+BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := erofs
+BOARD_EROFS_COMPRESSOR := lz4hc,9
+BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4
+BOARD_USERDATAIMAGE_FILE_SYSTEM_TYPE := ext4
+TARGET_COPY_OUT_VENDOR := vendor
+TARGET_COPY_OUT_PRODUCT := system/product
+TARGET_COPY_OUT_SYSTEM_EXT := system/system_ext
+BOARD_AVB_ENABLE := false
+DEVICE_MANIFEST_FILE := device/jiabo/z1/manifest.xml
+BOARD_SEPOLICY_DIRS += device/jiabo/z1/sepolicy/vendor
+
+BUILD_BROKEN_NINJA_USES_ENV_VARS += GOGC GOMEMLIMIT
+
+# The shared checkout still evaluates TWRP's Soong plugins for ROM products.
+BUILD_BROKEN_PLUGIN_VALIDATION += \
+    soong-libaosprecovery_defaults \
+    soong-libminuitwrp_defaults \
+    soong-libguitwrp_defaults
+TW_THEME := portrait_mdpi
+TARGET_SCREEN_WIDTH := 240
+TARGET_SCREEN_HEIGHT := 320
+TW_USE_LEGACY_BATTERY_SERVICES := true
+TW_EXCLUDE_MTP := true
+TW_EXCLUDE_APEX := true
+TW_EXCLUDE_NANO := true
+TW_EXCLUDE_BASH := true
+TW_EXCLUDE_PYTHON := true
+TW_NO_EXFAT := true
+TW_INCLUDE_NTFS_3G := false
+include vendor/twrp/config/BoardConfigSoong.mk

@@ -1,0 +1,35 @@
+on init
+    write /proc/sys/vm/overcommit_memory 1
+    # Skip eager shader compilation on SwiftShader.
+    setprop service.sf.prime_shader_cache 0
+
+on fs
+    mount_all /vendor/etc/fstab.mt6572 --early
+    swapon_all /vendor/etc/fstab.mt6572
+
+on late-fs
+    mount_all /vendor/etc/fstab.mt6572 --late
+
+on post-fs-data
+    mkdir /config/usb_gadget/g1
+    write /config/usb_gadget/g1/idVendor 0x18d1
+    write /config/usb_gadget/g1/idProduct 0x4ee7
+    write /config/usb_gadget/g1/bcdUSB 0x0200
+    mkdir /config/usb_gadget/g1/strings/0x409
+    write /config/usb_gadget/g1/strings/0x409/manufacturer Jiabo
+    write /config/usb_gadget/g1/strings/0x409/product "Jiabo Z1 Android 17"
+    write /config/usb_gadget/g1/strings/0x409/serialnumber ${ro.boot.serialno}
+    mkdir /config/usb_gadget/g1/configs/b.1
+    mkdir /config/usb_gadget/g1/configs/b.1/strings/0x409
+    write /config/usb_gadget/g1/configs/b.1/MaxPower 250
+    mkdir /config/usb_gadget/g1/functions/ffs.adb
+    write /config/usb_gadget/g1/os_desc/use 1
+    write /config/usb_gadget/g1/os_desc/b_vendor_code 0x1
+    write /config/usb_gadget/g1/os_desc/qw_sign MSFT100
+    symlink /config/usb_gadget/g1/configs/b.1 /config/usb_gadget/g1/os_desc/b.1
+    mkdir /dev/usb-ffs 0770 shell shell
+    mkdir /dev/usb-ffs/adb 0770 shell shell
+    mount functionfs adb /dev/usb-ffs/adb uid=2000,gid=2000,rmode=0770,fmode=0660
+    setprop sys.usb.controller musb-hdrc.1.auto
+    setprop sys.usb.configfs 1
+    setprop sys.usb.config adb

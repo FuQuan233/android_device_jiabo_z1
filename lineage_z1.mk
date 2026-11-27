@@ -1,0 +1,88 @@
+PRODUCT_NO_CAMERA := true
+TARGET_NO_TELEPHONY := true
+$(call inherit-product, $(SRC_TARGET_DIR)/product/generic_no_telephony.mk)
+
+# Bring-up devices can connect over USB before Android displays a prompt.
+ifeq ($(TARGET_BUILD_VARIANT),userdebug)
+WITH_ADB_INSECURE := true
+endif
+
+$(call inherit-product, vendor/lineage/config/common_mobile_full.mk)
+$(call inherit-product, vendor/lineage/config/wifionly.mk)
+$(call inherit-product, frameworks/native/build/phone-xhdpi-1024-dalvik-heap.mk)
+
+PRODUCT_SOURCE_ROOT_DIRS += -kernel/aic/mt6580 -bootable/deprecated-ota
+TARGET_SUPPORTS_32_BIT_APPS := true
+TARGET_SUPPORTS_64_BIT_APPS := false
+PRODUCT_ENABLE_UFFD_GC := false
+PRODUCT_USE_DYNAMIC_PARTITIONS := false
+PRODUCT_BUILD_SUPER_PARTITION := false
+PRODUCT_BUILD_BOOT_IMAGE := false
+PRODUCT_BUILD_RECOVERY_IMAGE := false
+PRODUCT_BUILD_CACHE_IMAGE := false
+PRODUCT_BUILD_VENDOR_IMAGE := true
+USE_SOONG_DEFINED_SYSTEM_IMAGE := false
+
+# Load the inline network BPF programs on the native ARMv7 debug port.
+$(call soong_config_set,jiabo_z1,native_arm32_kernel,true)
+
+# Use the source-built software HALs on this board without a supported TEE.
+PRODUCT_PACKAGES += \
+    android.hardware.security.keymint-service.nonsecure \
+    com.android.hardware.gatekeeper.nonsecure
+
+# The panel scans out through simpledrm. Mali imports minigbm DMA-BUFs.
+$(call soong_config_set,minigbm,platform,generic)
+PRODUCT_PACKAGES += \
+    android.hardware.composer.hwc3-service.drm \
+    android.hardware.graphics.allocator-service.minigbm \
+    mapper.minigbm \
+    gralloc.minigbm \
+    vulkan.pastel \
+    com.android.hardware.audio \
+    android.hardware.power-service.example \
+    android.hardware.health-service.example.z1
+
+$(call inherit-product, hardware/interfaces/audio/aidl/default/audio_effects.mk)
+
+# Use the reference HAL's simulated streams until the board has an ALSA card.
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.boot.audio.tinyalsa.simulate_input=true \
+    ro.boot.audio.tinyalsa.ignore_output=true
+
+PRODUCT_COPY_FILES += \
+    device/jiabo/z1/rootdir/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
+    frameworks/av/services/audiopolicy/config/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
+    frameworks/av/services/audiopolicy/config/default_volume_tables.xml:$(TARGET_COPY_OUT_VENDOR)/etc/default_volume_tables.xml
+
+ifneq ($(wildcard vendor/jiabo/z1-gpu/gpu-vendor.mk),)
+$(call inherit-product, vendor/jiabo/z1-gpu/gpu-vendor.mk)
+PRODUCT_VENDOR_PROPERTIES += ro.hardware.egl=z1mali ro.opengles.version=131072 debug.renderengine.backend=skiaglthreaded
+else
+PRODUCT_VENDOR_PROPERTIES += ro.hardware.egl=angle
+endif
+
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.hardware.vulkan=pastel \
+    ro.hardware.gralloc=minigbm \
+    ro.sf.lcd_density=120 \
+    vendor.hwc.drm.device=/dev/dri/card0 \
+    ro.vendor.hwc.use_overlay_planes=false
+
+PRODUCT_SYSTEM_PROPERTIES += persist.sys.usb.config=adb
+
+PRODUCT_COPY_FILES += \
+    device/jiabo/z1/rootdir/init.metadata.z1.rc:$(TARGET_COPY_OUT_SYSTEM)/etc/init/00-metadata.z1.rc \
+    frameworks/native/data/etc/android.software.app_widgets.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.app_widgets.xml \
+    device/jiabo/z1/rootdir/fstab.mt6572:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.mt6572 \
+    device/jiabo/z1/rootdir/init.health.z1.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.health.z1.rc \
+    device/jiabo/z1/rootdir/init.mt6572.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.mt6572.rc \
+    device/jiabo/z1/rootdir/ueventd.mt6572.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
+
+PRODUCT_NAME := lineage_z1
+PRODUCT_DEVICE := z1
+PRODUCT_BRAND := Jiabo
+PRODUCT_MODEL := Z1
+PRODUCT_MANUFACTURER := Jiabo
+PRODUCT_CHARACTERISTICS := default
+PRODUCT_LOCALES := en_US zh_CN

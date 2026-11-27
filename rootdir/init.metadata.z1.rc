@@ -1,0 +1,5 @@
+# The legacy layout has no metadata partition. Mount this before aconfigd
+# seeds its flag storage from the system and APEX images.
+on early-init
+    mount tmpfs tmpfs /metadata nosuid nodev noexec mode=0755,size=16M
+    restorecon /metadata

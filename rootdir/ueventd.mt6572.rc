@@ -1,0 +1,3 @@
+/dev/mali 0666 system graphics
+/sys/devices/platform/backlight/backlight/backlight brightness 0664 system graphics
+/sys/devices/platform/backlight/backlight/backlight bl_power 0664 system graphics
