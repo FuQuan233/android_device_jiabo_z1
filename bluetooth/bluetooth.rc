@@ -1,0 +1,25 @@
+on init
+    setprop bluetooth.profile.a2dp.source.enabled true
+    setprop bluetooth.profile.avrcp.target.enabled true
+    setprop bluetooth.profile.hfp.ag.enabled true
+    setprop bluetooth.profile.bas.client.enabled true
+
+on post-fs-data
+    mkdir /data/vendor/bluetooth 0770 bluetooth bluetooth
+    mkdir /data/vendor/bluetooth/z1 0750 root bluetooth
+    mkdir /data/vendor/bluetooth/z1/identity 0700 bluetooth bluetooth
+    restorecon_recursive /data/vendor/bluetooth/z1
+    wait /dev/block/mmcblk0 5
+    exec_start vendor.z1-bt-nvram
+
+service vendor.z1-bt-nvram /vendor/bin/z1-bt-nvram
+    user root
+    group bluetooth
+    disabled
+    oneshot
+
+service vendor.bluetooth-mt6572 /vendor/bin/hw/android.hardware.bluetooth-service.mt6572
+    class hal
+    user bluetooth
+    group bluetooth
+    interface aidl android.hardware.bluetooth.IBluetoothHci/default

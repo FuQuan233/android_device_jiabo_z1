@@ -1,0 +1,14 @@
+on post-fs-data
+    mkdir /data/vendor/wifi 0770 wifi wifi
+    mkdir /data/vendor/wifi/wpa 0770 wifi wifi
+    mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
+    restorecon_recursive /data/vendor/wifi
+    setprop wlan.driver.status unloaded
+    write /sys/module/firmware_class/parameters/path /vendor/firmware
+    start vendor.mt6572-wmt
+
+service vendor.mt6572-wmt /vendor/bin/mt6572-wmt-dispatcher
+    class core
+    user system
+    group system
+    disabled

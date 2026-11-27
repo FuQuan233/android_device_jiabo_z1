@@ -1,0 +1,21 @@
+type mt6572_wmt, domain;
+type mt6572_wmt_exec, exec_type, vendor_file_type, file_type;
+type mt6572_wmt_device, dev_type;
+type mt6572_wifi_control_device, dev_type;
+type mt6572_wifi_firmware_file, file_type, vendor_file_type;
+type sysfs_mt6572_firmware_path, fs_type, sysfs_type;
+init_daemon_domain(mt6572_wmt)
+
+allow vendor_init sysfs_mt6572_firmware_path:file w_file_perms;
+allow mt6572_wmt mt6572_wmt_device:chr_file rw_file_perms;
+allowxperm mt6572_wmt mt6572_wmt_device:chr_file ioctl {
+    0xa005 0xa00c 0xa00d 0xa00e 0xa00f 0xa016
+};
+allow mt6572_wmt vendor_file:dir search;
+allow mt6572_wmt mt6572_wifi_firmware_file:file r_file_perms;
+
+allow hal_wifi_default mt6572_wifi_control_device:chr_file { getattr open write };
+allow hal_wifi_default mt6572_wifi_firmware_file:file r_file_perms;
+allow hal_wifi_default mt6572_wifi_firmware_file:system firmware_load;
+allow kernel mt6572_wifi_firmware_file:file r_file_perms;
+allow kernel mt6572_wifi_firmware_file:system firmware_load;

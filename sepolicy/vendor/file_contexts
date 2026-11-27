@@ -10,3 +10,13 @@
 /dev/mali    u:object_r:gpu_device:s0
 /vendor/lib/egl/lib(EGL|GLESv1_CM|GLESv2)_z1mali\.so    u:object_r:same_process_hal_file:s0
 /vendor/lib/libz1_r4_.*\.so    u:object_r:same_process_hal_file:s0
+/vendor/bin/mt6572-wmt-dispatcher    u:object_r:mt6572_wmt_exec:s0
+/dev/stpwmt    u:object_r:mt6572_wmt_device:s0
+/dev/wmtWifi    u:object_r:mt6572_wifi_control_device:s0
+/dev/stpbt    u:object_r:bt_device:s0
+/dev/block/mmcblk0    u:object_r:z1_emmc_block_device:s0
+/vendor/bin/z1-bt-nvram    u:object_r:z1_bt_nvram_exec:s0
+/vendor/bin/hw/android\.hardware\.bluetooth-service\.mt6572    u:object_r:hal_bluetooth_default_exec:s0
+/data/vendor/bluetooth/z1(/.*)?    u:object_r:z1_bt_data_file:s0
+/data/vendor/bluetooth/z1/identity(/.*)?    u:object_r:z1_bt_identity_file:s0
+/vendor/firmware/(WIFI_RAM_CODE_SOC|WMT_SOC\.cfg|mt6572_82_patch_e1_[01]_hdr\.bin|mt6572-wifi-nvram\.bin|regulatory\.db(\.p7s)?)    u:object_r:mt6572_wifi_firmware_file:s0

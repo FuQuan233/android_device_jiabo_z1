@@ -1,2 +1,3 @@
 genfscon sysfs /class/backlight u:object_r:sysfs_leds:s0
 genfscon sysfs /devices/platform/backlight/backlight u:object_r:sysfs_leds:s0
+genfscon sysfs /module/firmware_class/parameters/path u:object_r:sysfs_mt6572_firmware_path:s0
