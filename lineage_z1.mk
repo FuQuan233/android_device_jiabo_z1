@@ -23,8 +23,8 @@ TARGET_SUPPORTS_64_BIT_APPS := false
 PRODUCT_ENABLE_UFFD_GC := false
 PRODUCT_USE_DYNAMIC_PARTITIONS := false
 PRODUCT_BUILD_SUPER_PARTITION := false
-PRODUCT_BUILD_BOOT_IMAGE := false
-PRODUCT_BUILD_RECOVERY_IMAGE := false
+PRODUCT_BUILD_BOOT_IMAGE := true
+PRODUCT_BUILD_RECOVERY_IMAGE := true
 PRODUCT_BUILD_CACHE_IMAGE := false
 PRODUCT_BUILD_VENDOR_IMAGE := true
 USE_SOONG_DEFINED_SYSTEM_IMAGE := false
@@ -40,6 +40,8 @@ PRODUCT_PACKAGES += \
 # The panel scans out through simpledrm. Mali imports minigbm DMA-BUFs.
 $(call soong_config_set,minigbm,platform,generic)
 PRODUCT_PACKAGES += \
+    init_first_stage \
+    e2fsck_ramdisk \
     android.hardware.composer.hwc3-service.drm \
     android.hardware.graphics.allocator-service.minigbm \
     mapper.minigbm \
@@ -80,6 +82,7 @@ PRODUCT_SYSTEM_PROPERTIES += persist.sys.usb.config=adb
 PRODUCT_COPY_FILES += \
     device/jiabo/z1/rootdir/init.metadata.z1.rc:$(TARGET_COPY_OUT_SYSTEM)/etc/init/00-metadata.z1.rc \
     frameworks/native/data/etc/android.software.app_widgets.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.app_widgets.xml \
+    device/jiabo/z1/rootdir/fstab.mt6572:$(TARGET_COPY_OUT_RAMDISK)/fstab.mt6572 \
     device/jiabo/z1/rootdir/fstab.mt6572:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.mt6572 \
     device/jiabo/z1/rootdir/init.health.z1.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.health.z1.rc \
     device/jiabo/z1/rootdir/init.mt6572.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.mt6572.rc \
