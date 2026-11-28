@@ -4,6 +4,10 @@ on init
     setprop service.sf.prime_shader_cache 0
 
 on fs
+    wait /dev/block/mmcblk0 5
+    exec_start vendor.z1-serial
+    setprop ro.boot.serialno ${vendor.z1.serialno}
+    setprop ro.serialno ${vendor.z1.serialno}
     mount_all /vendor/etc/fstab.mt6572 --early
     swapon_all /vendor/etc/fstab.mt6572
 
@@ -18,7 +22,7 @@ on post-fs-data
     mkdir /config/usb_gadget/g1/strings/0x409
     write /config/usb_gadget/g1/strings/0x409/manufacturer Jiabo
     write /config/usb_gadget/g1/strings/0x409/product "Jiabo Z1 Android 17"
-    write /config/usb_gadget/g1/strings/0x409/serialnumber ${ro.boot.serialno}
+    write /config/usb_gadget/g1/strings/0x409/serialnumber ${vendor.z1.serialno:-jiabo-z1}
     mkdir /config/usb_gadget/g1/configs/b.1
     mkdir /config/usb_gadget/g1/configs/b.1/strings/0x409
     write /config/usb_gadget/g1/configs/b.1/MaxPower 250
@@ -33,3 +37,9 @@ on post-fs-data
     setprop sys.usb.controller musb-hdrc.1.auto
     setprop sys.usb.configfs 1
     setprop sys.usb.config adb
+
+service vendor.z1-serial /vendor/bin/z1-radio-nvram serial
+    user root
+    group root
+    disabled
+    oneshot

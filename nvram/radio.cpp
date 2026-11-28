@@ -2,9 +2,11 @@
 #define LOG_TAG "z1-radio-nvram"
 
 #include <android-base/file.h>
+#include <android-base/properties.h>
 #include <android-base/unique_fd.h>
 #include <log/log.h>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstdint>
@@ -23,9 +25,11 @@ constexpr char kDisk[] = "/dev/block/mmcblk0";
 constexpr char kBluetoothRecord[] = "/data/nvram/APCFG/APRDEB/BT_Addr";
 constexpr char kWifiRecord[] = "/data/nvram/APCFG/APRDEB/WIFI";
 
-// V100 scatter NVRAM offset is 0x400000 relative to its user-area
-// MBR. On Z1 Linux the legacy media layout starts that MBR at 0x7e0000.
-constexpr off64_t kNvram = 0xbe0000;
+// The scatter file places PRO_INFO and NVRAM relative to the user-area MBR.
+constexpr off64_t kMbr = 0x7e0000;
+constexpr off64_t kProInfo = kMbr + 0x100000;
+constexpr off64_t kNvram = kMbr + 0x400000;
+constexpr size_t kSerialLength = 14;
 constexpr off64_t kData = 0x20000;
 constexpr off64_t kBackupIndex = 0x44006d;
 constexpr uint32_t kBackupMagic = 0xaabbccdd;
@@ -80,6 +84,24 @@ bool hasBackupIndex(int fd) {
            readLe32(marker.data()) == kBackupMagic;
 }
 
+bool exportSerial(int fd) {
+    std::array<char, kSerialLength + 1> serial{};
+    if (fd < 0 || !android::base::ReadFullyAtOffset(fd, serial.data(), serial.size(), kProInfo) ||
+        serial.back() != '\0' ||
+        !std::all_of(serial.begin(), serial.end() - 1, [](char byte) {
+            return (byte >= '0' && byte <= '9') || (byte >= 'A' && byte <= 'Z') ||
+                   (byte >= 'a' && byte <= 'z');
+        })) {
+        ALOGE("Invalid factory serial in Z1 PRO_INFO");
+        return false;
+    }
+    if (!android::base::SetProperty("vendor.z1.serialno", serial.data())) {
+        ALOGE("Unable to publish the Z1 factory serial");
+        return false;
+    }
+    return true;
+}
+
 template <size_t Size>
 bool exportRecord(int fd, const char* name, const char* path) {
     // Do not reuse an export from a previous boot if this read fails.
@@ -110,8 +132,11 @@ bool exportRecord(int fd, const char* name, const char* path) {
 }
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     unique_fd disk(open(kDisk, O_RDONLY | O_CLOEXEC));
+    if (argc == 2 && strcmp(argv[1], "serial") == 0) return exportSerial(disk.get()) ? 0 : 1;
+    if (argc != 1) return 2;
+
     const bool bluetooth = exportRecord<64>(disk.get(), kBluetoothRecord,
                                              "/data/vendor/bluetooth/z1/BT_Addr");
     const bool wifi = exportRecord<512>(disk.get(), kWifiRecord,
