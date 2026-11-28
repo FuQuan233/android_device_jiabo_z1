@@ -13,3 +13,12 @@ git -C external/minigbm apply ../../device/jiabo/z1/patches/minigbm-mt6572-uncac
 ```
 
 Z1 补丁注册 SimpleDRM 后端，并让 MT6572 的 SimpleDRM 路径从 `system-uncached` 分配共享缓冲区，通过 DMA-BUF 文件描述符做 CPU 映射。实机验证了应用图标、GPU 位图读回、截图和最近任务切换。
+
+构建 Z1 的 Android 系统前，从源码根目录应用以下 USB 补丁。
+
+```sh
+git -C frameworks/base apply ../../device/jiabo/z1/patches/frameworks-base-legacy-usb-enumeration.patch
+git -C packages/apps/Settings apply ../../../device/jiabo/z1/patches/settings-legacy-usb-peripheral-role.patch
+```
+
+Z1 的 USB 控制器使用固定的设备模式。Settings 根据 USB gadget 的连接事件识别数据角色，以启用文件传输和照片传输选项。Android USB 服务会在模式切换期间等待电脑重新枚举，超时后恢复默认模式。

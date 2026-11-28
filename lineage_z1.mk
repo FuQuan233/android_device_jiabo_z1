@@ -83,6 +83,9 @@ PRODUCT_COPY_FILES += \
     device/jiabo/z1/rootdir/init.mt6572.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.mt6572.rc \
     device/jiabo/z1/rootdir/ueventd.mt6572.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.usb.accessory.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.usb.accessory.xml
+
 PRODUCT_NAME := lineage_z1
 PRODUCT_DEVICE := z1
 PRODUCT_BRAND := Jiabo

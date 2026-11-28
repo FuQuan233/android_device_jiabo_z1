@@ -1,0 +1,19 @@
+diff --git a/src/com/android/settings/connecteddevice/usb/UsbConnectionBroadcastReceiver.java b/src/com/android/settings/connecteddevice/usb/UsbConnectionBroadcastReceiver.java
+index 16ea602..f65fe89 100644
+--- a/src/com/android/settings/connecteddevice/usb/UsbConnectionBroadcastReceiver.java
++++ b/src/com/android/settings/connecteddevice/usb/UsbConnectionBroadcastReceiver.java
+@@ -91,8 +91,14 @@ public class UsbConnectionBroadcastReceiver extends BroadcastReceiver implements
+                 functions |= UsbManager.FUNCTION_UVC;
+             }
+             mFunctions = functions;
+             mDataRole = mUsbBackend.getDataRole();
++            if (mDataRole == UsbPortStatus.DATA_ROLE_NONE
++                    && intent.getBooleanExtra(UsbManager.USB_CONNECTED, false)
++                    && !intent.getBooleanExtra(UsbManager.USB_HOST_CONNECTED, false)) {
++                // A legacy peripheral can report a gadget connection without a port HAL.
++                mDataRole = UsbPortStatus.DATA_ROLE_DEVICE;
++            }
+             mPowerRole = mUsbBackend.getPowerRole();
+         } else if (UsbManager.ACTION_USB_PORT_CHANGED.equals(intent.getAction())) {
+             UsbPortStatus portStatus = intent.getExtras()
+                     .getParcelable(UsbManager.EXTRA_PORT_STATUS);

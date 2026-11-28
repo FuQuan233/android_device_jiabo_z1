@@ -1,0 +1,73 @@
+diff --git a/services/usb/java/com/android/server/usb/UsbDeviceManager.java b/services/usb/java/com/android/server/usb/UsbDeviceManager.java
+index 88387b379..dfb3ffbc4 100644
+--- a/services/usb/java/com/android/server/usb/UsbDeviceManager.java
++++ b/services/usb/java/com/android/server/usb/UsbDeviceManager.java
+@@ -1387,4 +1387,12 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+         }
+
++        protected final void restoreFunctionsAfterDisconnect(int operationId) {
++            if (!mScreenLocked && mScreenUnlockedFunctions != UsbManager.FUNCTION_NONE) {
++                setScreenUnlockedFunctions(operationId);
++            } else {
++                setEnabledFunctions(UsbManager.FUNCTION_NONE, false, operationId);
++            }
++        }
++
+         private static class AdbTransport extends IAdbTransport.Stub {
+             private final UsbHandler mHandler;
+@@ -1442,11 +1450,5 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+                         if (!mConnected && !hasMessages(MSG_ACCESSORY_MODE_ENTER_TIMEOUT)
+                                 && !hasMessages(MSG_FUNCTION_SWITCH_TIMEOUT)) {
+-                            // restore defaults when USB is disconnected
+-                            if (!mScreenLocked
+-                                    && mScreenUnlockedFunctions != UsbManager.FUNCTION_NONE) {
+-                                setScreenUnlockedFunctions(operationId);
+-                            } else {
+-                                setEnabledFunctions(UsbManager.FUNCTION_NONE, false, operationId);
+-                            }
++                            restoreFunctionsAfterDisconnect(operationId);
+                         }
+                         updateUsbFunctions();
+@@ -2136,4 +2138,6 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+
+     private static final class UsbHandlerLegacy extends UsbHandler {
++        private static final int FUNCTION_SWITCH_TIMEOUT_MS = 6000;
++
+         /**
+          * The non-persistent property which stores the current USB settings.
+@@ -2193,4 +2197,15 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+         }
+
++        @Override
++        public void handleMessage(Message msg) {
++            if (msg.what == MSG_FUNCTION_SWITCH_TIMEOUT) {
++                if (!mConnected) {
++                    restoreFunctionsAfterDisconnect(sUsbOperationCount.incrementAndGet());
++                }
++                return;
++            }
++            super.handleMessage(msg);
++        }
++
+         private void readOemUsbOverrideConfig(Context context) {
+             String[] configList = context.getResources().getStringArray(
+@@ -2405,7 +2420,13 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+                  * Kick the USB stack to close existing connections.
+                  */
++                removeMessages(MSG_FUNCTION_SWITCH_TIMEOUT);
++                if (mBootCompleted && mConnected && isUsbDataTransferActive(usbFunctions)) {
++                    // A legacy gadget is temporarily disconnected while the host re-enumerates it.
++                    sendEmptyMessageDelayed(MSG_FUNCTION_SWITCH_TIMEOUT, FUNCTION_SWITCH_TIMEOUT_MS);
++                }
+                 setUsbConfig(UsbManager.USB_FUNCTION_NONE);
+
+                 if (!waitForState(UsbManager.USB_FUNCTION_NONE)) {
++                    removeMessages(MSG_FUNCTION_SWITCH_TIMEOUT);
+                     Slog.e(TAG, "Failed to kick USB config");
+                     return false;
+@@ -2425,4 +2446,5 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+
+                 if (!waitForState(oemFunctions)) {
++                    removeMessages(MSG_FUNCTION_SWITCH_TIMEOUT);
+                     Slog.e(TAG, "Failed to switch USB config to " + functions);
+                     return false;
