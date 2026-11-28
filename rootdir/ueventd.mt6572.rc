@@ -4,3 +4,5 @@
 /dev/stpbt 0660 bluetooth bluetooth
 /sys/devices/platform/backlight/backlight/backlight brightness 0664 system graphics
 /sys/devices/platform/backlight/backlight/backlight bl_power 0664 system graphics
+
+/dev/fm                  0600   system    system

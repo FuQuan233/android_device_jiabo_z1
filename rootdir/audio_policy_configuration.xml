@@ -6,6 +6,7 @@
             <attachedDevices>
                 <item>Speaker</item>
                 <item>Built-In Mic</item>
+                <item>FM Tuner</item>
             </attachedDevices>
             <defaultOutputDevice>Speaker</defaultOutputDevice>
             <mixPorts>
@@ -17,14 +18,24 @@
                     <profile format="AUDIO_FORMAT_PCM_16_BIT" samplingRates="8000 16000 48000"
                              channelMasks="AUDIO_CHANNEL_IN_MONO"/>
                 </mixPort>
+                <mixPort name="fm input" role="sink">
+                    <profile format="AUDIO_FORMAT_PCM_16_BIT" samplingRates="44100"
+                             channelMasks="AUDIO_CHANNEL_IN_STEREO"/>
+                </mixPort>
             </mixPorts>
             <devicePorts>
                 <devicePort tagName="Speaker" type="AUDIO_DEVICE_OUT_SPEAKER" role="sink"/>
+                <devicePort tagName="Wired Headphones" type="AUDIO_DEVICE_OUT_WIRED_HEADPHONE"
+                            role="sink"/>
                 <devicePort tagName="Built-In Mic" type="AUDIO_DEVICE_IN_BUILTIN_MIC" role="source"/>
+                <devicePort tagName="FM Tuner" type="AUDIO_DEVICE_IN_FM_TUNER" role="source"
+                            address="CARD_0_DEV_1"/>
             </devicePorts>
             <routes>
                 <route type="mix" sink="Speaker" sources="primary output"/>
+                <route type="mix" sink="Wired Headphones" sources="primary output"/>
                 <route type="mix" sink="primary input" sources="Built-In Mic"/>
+                <route type="mix" sink="fm input" sources="FM Tuner"/>
             </routes>
         </module>
         <!-- The reference HAL supplies the remote submix ports internally. -->

@@ -1,0 +1,7 @@
+type z1_fm_device, dev_type;
+type z1_fm_firmware_file, file_type, vendor_file_type;
+
+allow system_app z1_fm_device:chr_file { getattr open read write ioctl };
+allowxperm system_app z1_fm_device:chr_file ioctl { 0xf500-0xf540 };
+allow kernel z1_fm_firmware_file:file r_file_perms;
+allow kernel z1_fm_firmware_file:system firmware_load;

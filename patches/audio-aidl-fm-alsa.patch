@@ -1,0 +1,31 @@
+diff --git a/audio/aidl/default/Module.cpp b/audio/aidl/default/Module.cpp
+index 6f37f0b..384c2b1 100644
+--- a/audio/aidl/default/Module.cpp
++++ b/audio/aidl/default/Module.cpp
+@@ -1825,7 +1825,11 @@ ndk::ScopedAStatus Module::populateConnectedDevicePort(AudioPort* audioPort, int
+         return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
+     }
+     const auto& devicePort = audioPort->ext.get<AudioPortExt::device>();
+-    if (!devicePort.device.type.connection.empty()) {
++    // Analog jacks use the fixed PCM profiles of their routable mix ports.
++    // Unlike USB / HDMI, the connector has no capabilities to negotiate.
++    if (!devicePort.device.type.connection.empty() &&
++        devicePort.device.type.connection !=
++            ::aidl::android::media::audio::common::AudioDeviceDescription::CONNECTION_ANALOG) {
+         LOG(ERROR) << __func__ << ": " << mType << ": module implementation must override "
+                                                   "'populateConnectedDevicePort' "
+                    << "to handle connection of external devices.";
+diff --git a/audio/aidl/default/primary/StreamPrimary.cpp b/audio/aidl/default/primary/StreamPrimary.cpp
+index ac0d302..f69b86d 100644
+--- a/audio/aidl/default/primary/StreamPrimary.cpp
++++ b/audio/aidl/default/primary/StreamPrimary.cpp
+@@ -202,7 +202,8 @@ bool StreamPrimary::useStubStream(
+             GetBoolProperty("ro.boot.audio.tinyalsa.ignore_output", false);
+     if (isInput) {
+         return kSimulateInput || device.type.type == AudioDeviceType::IN_TELEPHONY_RX ||
+-               device.type.type == AudioDeviceType::IN_FM_TUNER ||
++               (device.type.type == AudioDeviceType::IN_FM_TUNER &&
++                getCardAndDeviceId({device}) == kDefaultCardAndDeviceId) ||
+                device.type.connection == AudioDeviceDescription::CONNECTION_BUS /*deprecated */;
+     }
+     return kSimulateOutput || device.type.type == AudioDeviceType::OUT_TELEPHONY_TX ||

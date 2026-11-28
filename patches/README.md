@@ -22,3 +22,14 @@ git -C packages/apps/Settings apply ../../../device/jiabo/z1/patches/settings-le
 ```
 
 Z1 的 USB 控制器使用固定的设备模式。Settings 根据 USB gadget 的连接事件识别数据角色，以启用文件传输和照片传输选项。Android USB 服务会在模式切换期间等待电脑重新枚举，超时后恢复默认模式。
+
+FM 收音机使用原厂 MT6627 DSP 补丁和系数。用 `debugfs` 从原厂
+`system.img` 的 `/etc/firmware/mt6627/` 提取
+`mt6627_fm_v1_patch.bin` 和 `mt6627_fm_v1_coeff.bin`，保存到
+`vendor/jiabo/z1-wireless/firmware/mt6627/`。这两个文件是芯片固件，适用于同款 Z1。
+
+构建前应用音频 HAL 补丁，使带 ALSA 地址的 FM 输入使用板载声卡。
+
+```sh
+git -C hardware/interfaces apply ../../device/jiabo/z1/patches/audio-aidl-fm-alsa.patch
+```
