@@ -15,11 +15,207 @@ index 6f37f0b..384c2b1 100644
          LOG(ERROR) << __func__ << ": " << mType << ": module implementation must override "
                                                    "'populateConnectedDevicePort' "
                     << "to handle connection of external devices.";
+diff --git a/audio/aidl/default/alsa/StreamAlsa.cpp b/audio/aidl/default/alsa/StreamAlsa.cpp
+index 4f66ecb..8800a19 100644
+--- a/audio/aidl/default/alsa/StreamAlsa.cpp
++++ b/audio/aidl/default/alsa/StreamAlsa.cpp
+@@ -14,12 +14,6 @@
+  * limitations under the License.
+  */
+
+-#include <limits>
+-
+-#define LOG_TAG "AHAL_StreamAlsa"
+-#include <Log.h>
+-
+-#include "UtilsAlsa.h"
+ #include "core-impl/StreamAlsa.h"
+
+ namespace aidl::android::hardware::audio::core {
+@@ -46,39 +40,11 @@ StreamAlsa::~StreamAlsa() {
+
+ ::android::status_t StreamAlsa::transfer(void* buffer, size_t frameCount, size_t* actualFrameCount,
+                                          int32_t* latencyMs) {
+-    if (mAlsaDeviceProxies.empty()) {
+-        LOG(FATAL) << __func__ << ": no opened devices";
+-        return ::android::NO_INIT;
+-    }
+-    const size_t bytesToTransfer = frameCount * mFrameSizeBytes;
+-    unsigned maxLatency = 0;
+-    if (mIsInput) {
+-        if (int ret = proxy_read_with_retries(mAlsaDeviceProxies[0].get(), buffer, bytesToTransfer,
+-                                              mReadWriteRetries);
+-            ret != 0) {
+-            LOG(WARNING) << __func__ << ": read failed: " << ret;
+-            return ::android::INVALID_OPERATION;
+-        }
+-        maxLatency = proxy_get_latency(mAlsaDeviceProxies[0].get());
+-    } else {
+-        alsa::applyGain(buffer, mGain, bytesToTransfer, mConfig.value().format, mConfig->channels);
+-        for (size_t i = 0; i < mAlsaDeviceProxies.size(); ++i) {
+-            if (int ret = proxy_write_with_retries(mAlsaDeviceProxies[i].get(), buffer,
+-                                                   bytesToTransfer, mReadWriteRetries);
+-                ret != 0) {
+-                LOG(WARNING) << __func__ << ": write failed for device " << i << ": " << ret;
+-            }
+-            maxLatency = std::max(maxLatency, proxy_get_latency(mAlsaDeviceProxies[i].get()));
+-        }
+-    }
+-    *actualFrameCount = frameCount;
+-    maxLatency = std::min(maxLatency, static_cast<unsigned>(std::numeric_limits<int32_t>::max()));
+-    *latencyMs = maxLatency;
+-    return ::android::OK;
++    return transferDirect(buffer, frameCount, actualFrameCount, latencyMs);
+ }
+
+ void StreamAlsa::shutdown() {
+     mAlsaDeviceProxies.clear();
+ }
+
+-}  // namespace aidl::android::hardware::audio::core
+\ No newline at end of file
++}  // namespace aidl::android::hardware::audio::core
+diff --git a/audio/aidl/default/alsa/StreamAlsaBase.cpp b/audio/aidl/default/alsa/StreamAlsaBase.cpp
+index 9316517..ef50132 100644
+--- a/audio/aidl/default/alsa/StreamAlsaBase.cpp
++++ b/audio/aidl/default/alsa/StreamAlsaBase.cpp
+@@ -133,4 +133,37 @@ ndk::ScopedAStatus StreamAlsaBase::setGain(float gain) {
+     return ::android::OK;
+ }
+
++::android::status_t StreamAlsaBase::transferDirect(void* buffer, size_t frameCount,
++                                                  size_t* actualFrameCount, int32_t* latencyMs) {
++    if (mAlsaDeviceProxies.empty()) {
++        LOG(FATAL) << __func__ << ": no opened devices";
++        return ::android::NO_INIT;
++    }
++    const size_t bytesToTransfer = frameCount * mFrameSizeBytes;
++    unsigned maxLatency = 0;
++    if (mIsInput) {
++        if (int ret = proxy_read_with_retries(mAlsaDeviceProxies[0].get(), buffer, bytesToTransfer,
++                                              mReadWriteRetries);
++            ret != 0) {
++            LOG(WARNING) << __func__ << ": read failed: " << ret;
++            return ::android::INVALID_OPERATION;
++        }
++        maxLatency = proxy_get_latency(mAlsaDeviceProxies[0].get());
++    } else {
++        alsa::applyGain(buffer, mGain, bytesToTransfer, mConfig.value().format, mConfig->channels);
++        for (size_t i = 0; i < mAlsaDeviceProxies.size(); ++i) {
++            if (int ret = proxy_write_with_retries(mAlsaDeviceProxies[i].get(), buffer,
++                                                   bytesToTransfer, mReadWriteRetries);
++                ret != 0) {
++                LOG(WARNING) << __func__ << ": write failed for device " << i << ": " << ret;
++            }
++            maxLatency = std::max(maxLatency, proxy_get_latency(mAlsaDeviceProxies[i].get()));
++        }
++    }
++    *actualFrameCount = frameCount;
++    maxLatency = std::min(maxLatency, static_cast<unsigned>(std::numeric_limits<int32_t>::max()));
++    *latencyMs = maxLatency;
++    return ::android::OK;
++}
++
+ }  // namespace aidl::android::hardware::audio::core
+diff --git a/audio/aidl/default/alsa/StreamAlsaMonoPipe.cpp b/audio/aidl/default/alsa/StreamAlsaMonoPipe.cpp
+index 3738f30..e6da1d1 100644
+--- a/audio/aidl/default/alsa/StreamAlsaMonoPipe.cpp
++++ b/audio/aidl/default/alsa/StreamAlsaMonoPipe.cpp
+@@ -26,8 +26,8 @@ using aidl::android::hardware::audio::common::getChannelCount;
+ namespace aidl::android::hardware::audio::core {
+
+ StreamAlsaMonoPipe::StreamAlsaMonoPipe(StreamContext* context, const Metadata& metadata,
+-                                       int readWriteRetries)
+-    : StreamAlsaBase(context, metadata, readWriteRetries) {}
++                                       int readWriteRetries, bool useMonoPipe)
++    : StreamAlsaBase(context, metadata, readWriteRetries), mUseMonoPipe(useMonoPipe) {}
+
+ StreamAlsaMonoPipe::~StreamAlsaMonoPipe() {
+     cleanupWorker();
+@@ -71,6 +71,7 @@ StreamAlsaMonoPipe::~StreamAlsaMonoPipe() {
+         // This is a resume after a pause.
+         return ::android::OK;
+     }
++    if (!mUseMonoPipe) return openDeviceProxies(&mAlsaDeviceProxies);
+     decltype(mAlsaDeviceProxies) alsaDeviceProxies;
+     decltype(mSources) sources;
+     decltype(mSinks) sinks;
+@@ -105,6 +106,9 @@ StreamAlsaMonoPipe::~StreamAlsaMonoPipe() {
+
+ ::android::status_t StreamAlsaMonoPipe::transfer(void* buffer, size_t frameCount,
+                                                  size_t* actualFrameCount, int32_t* latencyMs) {
++    if (!mUseMonoPipe) {
++        return transferDirect(buffer, frameCount, actualFrameCount, latencyMs);
++    }
+     if (mAlsaDeviceProxies.empty()) {
+         LOG(FATAL) << __func__ << ": no opened devices";
+         return ::android::NO_INIT;
+diff --git a/audio/aidl/default/include/core-impl/StreamAlsaBase.h b/audio/aidl/default/include/core-impl/StreamAlsaBase.h
+index 8d6a85b..b6790a6 100644
+--- a/audio/aidl/default/include/core-impl/StreamAlsaBase.h
++++ b/audio/aidl/default/include/core-impl/StreamAlsaBase.h
+@@ -57,6 +57,9 @@ class StreamAlsaBase : public StreamCommonImpl {
+     // Returns ::android::NO_INIT if no proxies could be opened, ::android::OK otherwise.
+     ::android::status_t openDeviceProxies(std::vector<alsa::DeviceProxy>* proxies);
+
++    ::android::status_t transferDirect(void* buffer, size_t frameCount, size_t* actualFrameCount,
++                                       int32_t* latencyMs);
++
+     const size_t mBufferSizeFrames;
+     const size_t mFrameSizeBytes;
+     const int mSampleRate;
+diff --git a/audio/aidl/default/include/core-impl/StreamAlsaMonoPipe.h b/audio/aidl/default/include/core-impl/StreamAlsaMonoPipe.h
+index 98f4d3b..f2a08d0 100644
+--- a/audio/aidl/default/include/core-impl/StreamAlsaMonoPipe.h
++++ b/audio/aidl/default/include/core-impl/StreamAlsaMonoPipe.h
+@@ -33,7 +33,8 @@ namespace aidl::android::hardware::audio::core {
+ // Used by StreamPrimary (and any other implementation that needs the pipe path).
+ class StreamAlsaMonoPipe : public StreamAlsaBase {
+   public:
+-    StreamAlsaMonoPipe(StreamContext* context, const Metadata& metadata, int readWriteRetries);
++    StreamAlsaMonoPipe(StreamContext* context, const Metadata& metadata, int readWriteRetries,
++                       bool useMonoPipe);
+     ~StreamAlsaMonoPipe();
+
+     // Methods of 'DriverInterface'.
+@@ -43,6 +44,9 @@ class StreamAlsaMonoPipe : public StreamAlsaBase {
+                                  int32_t* latencyMs) override;
+     void shutdown() override;
+
++  protected:
++    const bool mUseMonoPipe;
++
+   private:
+     ::android::NBAIO_Format getPipeFormat() const;
+     ::android::sp<::android::MonoPipe> makeSink(bool writeCanBlock);
 diff --git a/audio/aidl/default/primary/StreamPrimary.cpp b/audio/aidl/default/primary/StreamPrimary.cpp
-index ac0d302..f69b86d 100644
+index ac0d302..a4d16c9 100644
 --- a/audio/aidl/default/primary/StreamPrimary.cpp
 +++ b/audio/aidl/default/primary/StreamPrimary.cpp
-@@ -202,7 +202,8 @@ bool StreamPrimary::useStubStream(
+@@ -40,7 +40,8 @@ using android::base::GetBoolProperty;
+ namespace aidl::android::hardware::audio::core {
+
+ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
+-    : StreamAlsaMonoPipe(context, metadata, 3 /*readWriteRetries*/),
++    : StreamAlsaMonoPipe(context, metadata, 3 /*readWriteRetries*/,
++                         GetBoolProperty("ro.boot.qemu", false) /*useMonoPipe*/),
+       mIsAsynchronous(!!getContext().getAsyncCallback()),
+       mStubDriver(getContext()) {
+     context->startStreamDataProcessor();
+@@ -97,8 +98,10 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
+     if (isStubStreamOnWorker()) {
+         return mStubDriver.transfer(buffer, frameCount, actualFrameCount, latencyMs);
+     }
+-    // This is a workaround for the emulator implementation which has a host-side buffer
+-    // and is not being able to achieve real-time behavior similar to ADSPs (b/302587331).
++    if (!mUseMonoPipe) {
++        return StreamAlsaMonoPipe::transfer(buffer, frameCount, actualFrameCount, latencyMs);
++    }
++    // Emulators can drop a transfer to catch up with the host-side buffer (b/302587331).
+     if (!mSkipNextTransfer) {
+         RETURN_STATUS_IF_ERROR(
+                 StreamAlsaMonoPipe::transfer(buffer, frameCount, actualFrameCount, latencyMs));
+@@ -202,7 +205,8 @@ bool StreamPrimary::useStubStream(
              GetBoolProperty("ro.boot.audio.tinyalsa.ignore_output", false);
      if (isInput) {
          return kSimulateInput || device.type.type == AudioDeviceType::IN_TELEPHONY_RX ||

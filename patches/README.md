@@ -28,7 +28,7 @@ FM 收音机使用原厂 MT6627 DSP 补丁和系数。用 `debugfs` 从原厂
 `mt6627_fm_v1_patch.bin` 和 `mt6627_fm_v1_coeff.bin`，保存到
 `vendor/jiabo/z1-wireless/firmware/mt6627/`。这两个文件是芯片固件，适用于同款 Z1。
 
-构建前应用音频 HAL 补丁，使带 ALSA 地址的 FM 输入使用板载声卡。
+构建前应用音频 HAL 补丁，使带 ALSA 地址的 FM 输入使用板载声卡。实机的主音频 HAL 使用阻塞式 ALSA 读写，避免模拟器路径的跳帧和补静音。
 
 ```sh
 git -C hardware/interfaces apply ../../device/jiabo/z1/patches/audio-aidl-fm-alsa.patch
