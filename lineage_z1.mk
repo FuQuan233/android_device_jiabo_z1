@@ -53,11 +53,6 @@ PRODUCT_PACKAGES += \
 
 $(call inherit-product, hardware/interfaces/audio/aidl/default/audio_effects.mk)
 
-# Use the reference HAL's simulated streams until the board has an ALSA card.
-PRODUCT_VENDOR_PROPERTIES += \
-    ro.boot.audio.tinyalsa.simulate_input=true \
-    ro.boot.audio.tinyalsa.ignore_output=true
-
 PRODUCT_COPY_FILES += \
     device/jiabo/z1/rootdir/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
     frameworks/av/services/audiopolicy/config/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
