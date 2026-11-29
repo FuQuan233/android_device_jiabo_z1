@@ -18,6 +18,7 @@
 /vendor/bin/z1-radio-nvram    u:object_r:z1_bt_nvram_exec:s0
 /vendor/bin/z1-usb-controller    u:object_r:z1_usb_controller_exec:s0
 /vendor/bin/hw/android\.hardware\.bluetooth-service\.mt6572    u:object_r:hal_bluetooth_default_exec:s0
+/vendor/bin/hw/android\.hardware\.thermal-service\.mt6572    u:object_r:hal_thermal_default_exec:s0
 /data/vendor/bluetooth/z1(/.*)?    u:object_r:z1_bt_data_file:s0
 /data/vendor/bluetooth/z1/identity(/.*)?    u:object_r:z1_bt_identity_file:s0
 /mnt/z1-wifi-nvram(/.*)?    u:object_r:z1_wifi_nvram_file:s0

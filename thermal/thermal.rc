@@ -1,0 +1,5 @@
+service vendor.thermal-mt6572 /vendor/bin/hw/android.hardware.thermal-service.mt6572
+    class hal
+    user system
+    group system
+    interface aidl android.hardware.thermal.IThermal/default

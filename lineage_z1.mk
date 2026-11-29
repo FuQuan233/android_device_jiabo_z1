@@ -51,6 +51,7 @@ PRODUCT_PACKAGES += \
     vulkan.pastel \
     com.android.hardware.audio \
     android.hardware.power-service.example \
+    android.hardware.thermal-service.mt6572 \
     android.hardware.health-service.example.z1
 
 $(call inherit-product, hardware/interfaces/audio/aidl/default/audio_effects.mk)

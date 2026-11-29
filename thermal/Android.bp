@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+cc_binary {
+    name: "android.hardware.thermal-service.mt6572",
+    vendor: true,
+    relative_install_path: "hw",
+    compile_multilib: "32",
+    srcs: ["service.cpp"],
+    init_rc: ["thermal.rc"],
+    vintf_fragments: ["thermal.xml"],
+    stl: "c++_static",
+    static_libs: ["android.hardware.thermal-V3-ndk", "libbase"],
+    shared_libs: ["libbinder_ndk", "liblog"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}
