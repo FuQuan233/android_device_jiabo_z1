@@ -6,10 +6,34 @@
 #include "includes.h"
 
 #include <errno.h>
+#include <netlink/attr.h>
+#include <netlink/msg.h>
 
 #include "common.h"
 #include "driver_nl80211.h"
 #include "linux_ioctl.h"
+
+/* The shared MediaTek WLAN driver uses this ABI for suspend ARP filtering. */
+static int set_suspend_mode(struct i802_bss *bss, u8 enabled)
+{
+    struct nl_msg *msg = nl80211_bss_msg(bss, 0, NL80211_CMD_VENDOR);
+    struct nlattr *data;
+
+    if (!msg)
+        return -ENOMEM;
+    if (nla_put_u32(msg, NL80211_ATTR_VENDOR_ID, 0x000ce7) ||
+        nla_put_u32(msg, NL80211_ATTR_VENDOR_SUBCMD, 0x1260))
+        goto fail;
+    data = nla_nest_start(msg, NL80211_ATTR_VENDOR_DATA);
+    if (!data || nla_put_u8(msg, 1, enabled))
+        goto fail;
+    nla_nest_end(msg, data);
+    return send_and_recv_msgs(bss->drv, msg, NULL, NULL, NULL, NULL);
+
+fail:
+    nlmsg_free(msg);
+    return -ENOBUFS;
+}
 
 int wpa_driver_nl80211_driver_cmd(void *priv, char *cmd, char *buf,
                                 size_t buf_len)
@@ -20,6 +44,11 @@ int wpa_driver_nl80211_driver_cmd(void *priv, char *cmd, char *buf,
 
     if (!bss || !bss->drv || !bss->drv->global || !cmd || !buf || !buf_len)
         return -EINVAL;
+    if (!os_strcasecmp(cmd, "SETSUSPENDMODE 0") ||
+        !os_strcasecmp(cmd, "SETSUSPENDMODE 1")) {
+        buf[0] = '\0';
+        return set_suspend_mode(bss, cmd[15] == '1');
+    }
     if (os_strcasecmp(cmd, "MACADDR")) {
         buf[0] = '\0';
         return -EOPNOTSUPP;
