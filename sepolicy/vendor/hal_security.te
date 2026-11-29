@@ -1,3 +1,7 @@
 type z1_gatekeeper_sharedsecret_service, protected_service, hal_service_type, service_manager_type;
 add_service(hal_gatekeeper_default, z1_gatekeeper_sharedsecret_service)
 allow keystore z1_gatekeeper_sharedsecret_service:service_manager find;
+binder_call(keystore, hal_gatekeeper_default)
+get_prop(hal_keymint_default, serialno_prop)
+
+allow init sysfs_devices_block:file { open write };

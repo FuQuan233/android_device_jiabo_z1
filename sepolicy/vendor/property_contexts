@@ -1,2 +1,5 @@
 vendor.z1.serialno u:object_r:vendor_z1_serialno_prop:s0 exact string
+vendor.hwc. u:object_r:vendor_z1_graphics_prop:s0 prefix
+ro.vendor.hwc. u:object_r:vendor_z1_graphics_prop:s0 prefix
+vendor.minigbm. u:object_r:vendor_z1_graphics_prop:s0 prefix
 vendor.z1.usbcontroller u:object_r:vendor_z1_usb_controller_prop:s0 exact string

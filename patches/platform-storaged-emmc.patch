@@ -1,0 +1,13 @@
+diff --git a/private/storaged.te b/private/storaged.te
+index 9ec9c1d..9db97ed 100644
+--- a/private/storaged.te
++++ b/private/storaged.te
+@@ -6,6 +6,8 @@ init_daemon_domain(storaged)
+
+ # Read access to pseudo filesystems
+ r_dir_file(storaged, domain)
++# eMMC block discovery and read-only revision/lifetime telemetry.
++r_dir_file(storaged, sysfs_devices_block)
+
+ # Read /proc/uid_io/stats
+ allow storaged proc_uid_io_stats:file r_file_perms;

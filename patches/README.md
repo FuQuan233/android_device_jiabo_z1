@@ -23,6 +23,20 @@ git -C packages/apps/Settings apply ../../../device/jiabo/z1/patches/settings-le
 
 Z1 的 USB 控制器使用固定的设备模式。Settings 根据 USB gadget 的连接事件识别数据角色，以启用文件传输和照片传输选项。Android USB 服务会在模式切换期间等待电脑重新枚举，超时后恢复默认模式。
 
+SELinux 策略把 eMMC 遥测节点标为 `sysfs_devices_block`。构建系统镜像前应用以下补丁，供 `storaged` 读取 eMMC 版本及磨损指标。已应用 A1260 同类规则的共用工作区可跳过。
+
+```sh
+git -C system/sepolicy apply ../../device/jiabo/z1/patches/platform-storaged-emmc.patch
+```
+
+设备配置从 `kernel/aic/mt6580` 构建内核和 DTB，由 Android 构建系统打包 boot。原厂 Mali 用户态位于 `vendor/jiabo/z1-gpu`，配套兼容库的构建脚本在内核的 `tools/mt6572-bringup/mali/build.sh`。
+
+```sh
+source build/envsetup.sh
+lunch lineage_z1-cp2a-userdebug
+m -j24 bootimage vendorimage
+```
+
 FM 收音机使用原厂 MT6627 DSP 补丁和系数。用 `debugfs` 从原厂
 `system.img` 的 `/etc/firmware/mt6627/` 提取
 `mt6627_fm_v1_patch.bin` 和 `mt6627_fm_v1_coeff.bin`，保存到

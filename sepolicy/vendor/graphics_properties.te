@@ -1,0 +1,4 @@
+vendor_public_prop(vendor_z1_graphics_prop)
+
+get_prop({ appdomain surfaceflinger bootanim system_server mediaswcodec hal_graphics_allocator_default shell }, vendor_z1_graphics_prop)
+set_prop(vendor_init, vendor_z1_graphics_prop)

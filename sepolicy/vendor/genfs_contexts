@@ -3,3 +3,18 @@ genfscon sysfs /devices/platform/backlight/backlight u:object_r:sysfs_leds:s0
 genfscon sysfs /module/firmware_class/parameters/path u:object_r:sysfs_mt6572_firmware_path:s0
 genfscon sysfs /class/thermal u:object_r:sysfs_thermal:s0
 genfscon sysfs /devices/virtual/thermal u:object_r:sysfs_thermal:s0
+genfscon sysfs /devices/platform/soc/1000f000.pwrap/1000f000.pwrap:charger/power_supply u:object_r:sysfs_batteryinfo:s0
+# Match wakeupN regardless of the order in which power supplies register.
+genfscon sysfs /devices/platform/soc/1000f000.pwrap/1000f000.pwrap:charger/power_supply/mt6323-battery/wakeup u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc/1000f000.pwrap/1000f000.pwrap:charger/power_supply/mt6323-usb/wakeup u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc/1000f000.pwrap/1000f000.pwrap:charger/wakeup u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc/1000f000.pwrap/1000f000.pwrap:pmic/mt6323-rtc/wakeup u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc/1000f000.pwrap/1000f000.pwrap:pmic/mt6323-rtc/rtc/rtc0/alarmtimer u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc/11100000.usb/musb-hdrc.3.auto/wakeup u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc/18070000.connectivity/wakeup u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc/180f0000.wifi/wakeup u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/virtual/misc/stpbt/wakeup u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc/11120000.mmc/mmc_host/mmc0/mmc0:0001/block u:object_r:sysfs_devices_block:s0
+genfscon sysfs /devices/platform/soc/11120000.mmc/mmc_host/mmc0/mmc0:0001/rev u:object_r:sysfs_devices_block:s0
+genfscon sysfs /devices/platform/soc/11120000.mmc/mmc_host/mmc0/mmc0:0001/life_time u:object_r:sysfs_devices_block:s0
+genfscon sysfs /devices/platform/soc/11120000.mmc/mmc_host/mmc0/mmc0:0001/pre_eol_info u:object_r:sysfs_devices_block:s0
