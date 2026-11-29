@@ -41,7 +41,10 @@ on post-fs-data
     mount functionfs mtp /dev/usb-ffs/mtp uid=1000,gid=1024,rmode=0770,fmode=0660
     mkdir /dev/usb-ffs/ptp 0770 system mtp
     mount functionfs ptp /dev/usb-ffs/ptp uid=1000,gid=1024,rmode=0770,fmode=0660
-    setprop sys.usb.controller musb-hdrc.1.auto
+    start vendor.z1-usb-controller
+
+on property:vendor.z1.usbcontroller=*
+    setprop sys.usb.controller ${vendor.z1.usbcontroller}
     # The platform rules for configfs=1 expect the old kernel MTP gadget.
     setprop sys.usb.configfs 2
     setprop sys.usb.config adb
@@ -136,6 +139,12 @@ on property:sys.usb.config=accessory,adb && property:sys.usb.ffs.ready=1 && prop
     setprop sys.usb.state accessory,adb
 
 service vendor.z1-serial /vendor/bin/z1-radio-nvram serial
+    user root
+    group root
+    disabled
+    oneshot
+
+service vendor.z1-usb-controller /vendor/bin/z1-usb-controller
     user root
     group root
     disabled

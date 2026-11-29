@@ -1,0 +1,13 @@
+type z1_usb_controller, domain;
+type z1_usb_controller_exec, vendor_file_type, exec_type, file_type;
+init_daemon_domain(z1_usb_controller)
+
+vendor_internal_prop(vendor_z1_usb_controller_prop)
+set_prop(z1_usb_controller, vendor_z1_usb_controller_prop)
+get_prop(vendor_init, vendor_z1_usb_controller_prop)
+
+allow z1_usb_controller vendor_shell_exec:file rx_file_perms;
+allow z1_usb_controller vendor_toolbox_exec:file { rx_file_perms execute_no_trans };
+allow z1_usb_controller sysfs:dir { getattr search };
+allow z1_usb_controller sysfs:lnk_file r_file_perms;
+r_dir_file(z1_usb_controller, sysfs_udc)

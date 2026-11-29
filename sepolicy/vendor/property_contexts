@@ -1,1 +1,2 @@
 vendor.z1.serialno u:object_r:vendor_z1_serialno_prop:s0 exact string
+vendor.z1.usbcontroller u:object_r:vendor_z1_usb_controller_prop:s0 exact string
