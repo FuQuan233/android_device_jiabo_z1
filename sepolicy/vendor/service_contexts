@@ -1,2 +1,3 @@
 android.hardware.security.sharedsecret.ISharedSecret/gatekeeper    u:object_r:z1_gatekeeper_sharedsecret_service:s0
 mapper/minigbm    u:object_r:hal_graphics_mapper_service:s0
+android.hardware.media.c2.IComponentStore/vendor-software u:object_r:hal_codec2_service:s0

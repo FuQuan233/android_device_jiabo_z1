@@ -89,6 +89,8 @@ PRODUCT_PACKAGES += \
 endif
 endif
 
+$(call inherit-product-if-exists, vendor/jiabo/z1-ffmpeg/ffmpeg-vendor.mk)
+
 # Use AIDL Codec2 and the framework encoder input surface.
 PRODUCT_VENDOR_PROPERTIES += \
     media.c2.hal.selection=aidl \

@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MediaCodecs>
+    <Decoders>
+        <MediaCodec name="c2.z1.vc1.decoder" type="video/vc1" rank="768">
+            <Limit name="size" min="16x16" max="1280x720" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-108000" />
+            <Limit name="bitrate" range="1-8000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.wmv1.decoder" type="video/x-ms-wmv1" rank="768">
+            <Limit name="size" min="16x16" max="1280x720" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-108000" />
+            <Limit name="bitrate" range="1-8000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.wmv2.decoder" type="video/x-ms-wmv2" rank="768">
+            <Limit name="size" min="16x16" max="1280x720" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-108000" />
+            <Limit name="bitrate" range="1-8000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.wmv3.decoder" type="video/x-ms-wmv" rank="768">
+            <Limit name="size" min="16x16" max="1280x720" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-108000" />
+            <Limit name="bitrate" range="1-8000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.divx.decoder" type="video/divx" rank="768">
+            <Limit name="size" min="16x16" max="1280x720" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-108000" />
+            <Limit name="bitrate" range="1-8000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.divx3.decoder" type="video/divx3" rank="768">
+            <Limit name="size" min="16x16" max="1280x720" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-108000" />
+            <Limit name="bitrate" range="1-8000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.xvid.decoder" type="video/xvid" rank="768">
+            <Limit name="size" min="16x16" max="1280x720" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-108000" />
+            <Limit name="bitrate" range="1-8000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.mjpeg.decoder" type="video/x-motion-jpeg" rank="768">
+            <Limit name="size" min="16x16" max="1280x720" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-108000" />
+            <Limit name="bitrate" range="1-8000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.rv30.decoder" type="video/rv30" rank="768">
+            <Limit name="size" min="16x16" max="1280x720" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-108000" />
+            <Limit name="bitrate" range="1-8000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.rv40.decoder" type="video/rv40" rank="768">
+            <Limit name="size" min="16x16" max="1280x720" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-108000" />
+            <Limit name="bitrate" range="1-8000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.ape.decoder" type="audio/ape" rank="768">
+            <Limit name="channel-count" max="2" />
+            <Limit name="sample-rate" ranges="8000-96000" />
+            <Limit name="bitrate" range="1-4000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.wma1.decoder" type="audio/x-ms-wma1" rank="768">
+            <Limit name="channel-count" max="2" />
+            <Limit name="sample-rate" ranges="8000-96000" />
+            <Limit name="bitrate" range="1-4000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.wma2.decoder" type="audio/x-ms-wma" rank="768">
+            <Limit name="channel-count" max="2" />
+            <Limit name="sample-rate" ranges="8000-96000" />
+            <Limit name="bitrate" range="1-4000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.wmapro.decoder" type="audio/x-ms-wmapro" rank="768">
+            <Limit name="channel-count" max="2" />
+            <Limit name="sample-rate" ranges="8000-96000" />
+            <Limit name="bitrate" range="1-4000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.wmalossless.decoder" type="audio/x-ms-wmalossless" rank="768">
+            <Limit name="channel-count" max="2" />
+            <Limit name="sample-rate" ranges="8000-96000" />
+            <Limit name="bitrate" range="1-4000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.adpcm-ms.decoder" type="audio/x-adpcm-ms" rank="768">
+            <Limit name="channel-count" max="2" />
+            <Limit name="sample-rate" ranges="8000-96000" />
+            <Limit name="bitrate" range="1-4000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.adpcm-ima.decoder" type="audio/x-adpcm-dvi-ima" rank="768">
+            <Limit name="channel-count" max="2" />
+            <Limit name="sample-rate" ranges="8000-96000" />
+            <Limit name="bitrate" range="1-4000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.cook.decoder" type="audio/vnd.rn-realaudio" rank="768">
+            <Limit name="channel-count" max="2" />
+            <Limit name="sample-rate" ranges="8000-96000" />
+            <Limit name="bitrate" range="1-4000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.gsm.decoder" type="audio/gsm" rank="768">
+            <Limit name="channel-count" max="2" />
+            <Limit name="sample-rate" ranges="8000-96000" />
+            <Limit name="bitrate" range="1-4000000" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.gsm-ms.decoder" type="audio/x-gsm-ms" rank="768">
+            <Limit name="channel-count" max="2" />
+            <Limit name="sample-rate" ranges="8000-96000" />
+            <Limit name="bitrate" range="1-4000000" />
+        </MediaCodec>
+    </Decoders>
+    <Encoders>
+        <MediaCodec name="c2.z1.adpcm-ms.encoder" type="audio/x-adpcm-ms" rank="768">
+            <Limit name="channel-count" max="2" />
+            <Limit name="sample-rate" ranges="8000,11025,12000,16000,22050,24000,32000,44100,48000" />
+            <Limit name="bitrate" range="32000-400000" />
+            <Feature name="bitrate-modes" value="CBR" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.adpcm-ima.encoder" type="audio/x-adpcm-dvi-ima" rank="768">
+            <Limit name="channel-count" max="2" />
+            <Limit name="sample-rate" ranges="8000,11025,12000,16000,22050,24000,32000,44100,48000" />
+            <Limit name="bitrate" range="32000-400000" />
+            <Feature name="bitrate-modes" value="CBR" />
+        </MediaCodec>
+        <MediaCodec name="c2.z1.vorbis.encoder" type="audio/vorbis" rank="768">
+            <Limit name="channel-ranges" value="2" />
+            <Limit name="sample-rate" ranges="32000,44100,48000" />
+            <Limit name="bitrate" range="32000-320000" />
+            <Limit name="quality" range="1-10" default="4" />
+            <Feature name="bitrate-modes" value="CQ" />
+        </MediaCodec>
+    </Encoders>
+</MediaCodecs>

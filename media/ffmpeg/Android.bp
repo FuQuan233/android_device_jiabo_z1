@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: Apache-2.0
+soong_config_module_type {
+    name: "z1_ffmpeg_binary",
+    module_type: "cc_binary",
+    config_namespace: "z1_media",
+    bool_variables: ["ffmpeg_available"],
+    properties: ["enabled"],
+}
+
+z1_ffmpeg_binary {
+    name: "android.hardware.media.c2-service.z1-software",
+    soong_config_variables: {
+        ffmpeg_available: {
+            enabled: true,
+            conditions_default: { enabled: false },
+        },
+    },
+    relative_install_path: "hw",
+    vendor: true,
+    compile_multilib: "32",
+    defaults: ["libcodec2-aidl-V2-defaults", "libcodec2-impl-defaults"],
+    srcs: [
+        "C2FFMPEGAudioDecodeComponent.cpp",
+        "C2FFMPEGAudioDecodeInterface.cpp",
+        "C2FFMPEGAudioEncodeComponent.cpp",
+        "C2FFMPEGComponentInterface.cpp",
+        "C2FFMPEGComponentStore.cpp",
+        "C2FFMPEGVideoDecodeComponent.cpp",
+        "C2FFMPEGVideoDecodeInterface.cpp",
+        "service.cpp",
+    ],
+    header_libs: ["libarect_headers", "libnativewindow_headers"],
+    shared_libs: [
+        "libavcodec_z1",
+        "libavutil_z1",
+        "libswresample_z1",
+        "libswscale_z1",
+        "libavservices_minijail",
+        "libbase",
+        "libcodec2_soft_common",
+        "libstagefright_foundation",
+        "libutils",
+    ],
+    init_rc: ["z1-ffmpeg.rc"],
+    vintf_fragments: ["z1-ffmpeg.xml"],
+    required: [
+        "android.hardware.media.c2-default-seccomp_policy",
+        "z1-ffmpeg-codecs",
+        "z1-ffmpeg-seccomp",
+    ],
+}
+
+prebuilt_etc {
+    name: "z1-ffmpeg-seccomp",
+    vendor: true,
+    src: "z1-ffmpeg-extra.policy",
+    filename_from_src: true,
+    sub_dir: "seccomp_policy",
+}
+
+prebuilt_etc {
+    name: "z1-ffmpeg-codecs",
+    vendor: true,
+    src: "media_codecs_c2.xml",
+    filename_from_src: true,
+}
+
+soong_config_module_type {
+    name: "z1_ffmpeg_library",
+    module_type: "cc_library_shared",
+    config_namespace: "z1_media",
+    bool_variables: ["ffmpeg_available"],
+    properties: ["enabled"],
+}
+
+z1_ffmpeg_library {
+    name: "libz1_ffmpeg_extractor",
+    soong_config_variables: {
+        ffmpeg_available: {
+            enabled: true,
+            conditions_default: { enabled: false },
+        },
+    },
+    system_ext_specific: true,
+    relative_install_path: "extractors",
+    compile_multilib: "32",
+    include_dirs: ["frameworks/av/include"],
+    header_libs: ["libutils_headers"],
+    srcs: ["extractor/Z1FfmpegExtractor.cpp"],
+    cflags: ["-Wall", "-Wextra", "-Werror", "-fvisibility=hidden"],
+    shared_libs: [
+        "libavformat_z1",
+        "libavcodec_z1",
+        "libavutil_z1",
+        "liblog",
+        "libmediandk",
+    ],
+}

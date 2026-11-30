@@ -1,0 +1,3 @@
+# FFmpeg's audio resampler and video scaler use these for worker timing.
+clock_gettime: 1
+writev: 1

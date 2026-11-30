@@ -1,0 +1,6 @@
+service vendor.media.c2.z1-software /vendor/bin/hw/android.hardware.media.c2-service.z1-software
+    class hal
+    interface aidl android.hardware.media.c2.IComponentStore/vendor-software
+    user mediacodec
+    group mediadrm drmrpc
+    task_profiles ProcessCapacityHigh
