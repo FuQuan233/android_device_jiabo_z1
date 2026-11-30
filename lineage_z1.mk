@@ -75,7 +75,21 @@ PRODUCT_VENDOR_PROPERTIES += \
     vendor.hwc.drm.device=/dev/dri/card0 \
     ro.vendor.hwc.use_overlay_planes=false
 
-# Use the AIDL software Codec2 store and the framework encoder input surface.
+# Load the private vendor Codec2 store when the original libraries are staged.
+# The stock bridge uses a debug-build capability, so user builds keep software.
+ifneq ($(filter eng userdebug,$(TARGET_BUILD_VARIANT)),)
+ifneq ($(wildcard vendor/jiabo/z1-codec/vcodec-vendor.mk),)
+$(call inherit-product, vendor/jiabo/z1-codec/vcodec-vendor.mk)
+PRODUCT_PACKAGES += \
+    android.hardware.media.c2-service.mt6572 \
+    mt6572-codec-worker \
+    mt6572-encoder-worker \
+    z1-codec2-seccomp-ext \
+    media_codecs_mt6572
+endif
+endif
+
+# Use AIDL Codec2 and the framework encoder input surface.
 PRODUCT_VENDOR_PROPERTIES += \
     media.c2.hal.selection=aidl \
     debug.stagefright.c2inputsurface=-1

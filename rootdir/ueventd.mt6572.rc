@@ -6,3 +6,5 @@
 /sys/devices/platform/backlight/backlight/backlight bl_power 0664 system graphics
 
 /dev/fm                  0600   system    system
+
+/dev/mt6572-vcodec        0600   mediacodec mediacodec

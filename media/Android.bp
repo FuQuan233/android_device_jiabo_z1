@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: Apache-2.0
+cc_library_static {
+    name: "libcodec2_mt6572_avcdec",
+    vendor: true,
+    compile_multilib: "32",
+    defaults: ["libcodec2-impl-defaults"],
+    srcs: ["C2Mt6572AvcDec.cpp", "Mt6572ComponentStore.cpp", "LegacyClient.cpp", "C2Mt6572Mpeg4Enc.cpp"],
+    export_include_dirs: ["."],
+    shared_libs: [
+        "libcodec2_soft_common",
+        "libsfplugin_ccodec_utils",
+        "libstagefright_foundation",
+        "libcutils",
+    ],
+    header_libs: ["libarect_headers", "libnativewindow_headers"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}
+cc_binary {
+    name: "android.hardware.media.c2-service.mt6572",
+    vendor: true,
+    compile_multilib: "32",
+    relative_install_path: "hw",
+    defaults: ["libcodec2-aidl-V2-defaults", "libcodec2-impl-defaults"],
+    srcs: ["service.cpp"],
+    static_libs: ["libcodec2_mt6572_avcdec"],
+    shared_libs: [
+        "libavservices_minijail",
+        // Shared dependencies of the static component are linked explicitly.
+        "libcodec2_soft_common",
+        "libsfplugin_ccodec_utils",
+        "libstagefright_foundation",
+        "libcutils",
+    ],
+    init_rc: ["android.hardware.media.c2-service.mt6572.rc"],
+    vintf_fragments: ["manifest_media_c2_mt6572.xml"],
+    required: ["android.hardware.media.c2-default-seccomp_policy"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}
+prebuilt_etc {
+    name: "media_codecs_mt6572",
+    vendor: true,
+    src: "media_codecs.xml",
+    filename: "media_codecs.xml",
+}
+cc_binary {
+    name: "mt6572-codec-worker",
+    vendor: true,
+    compile_multilib: "32",
+    srcs: ["decoder-worker.c"],
+    shared_libs: ["libdl"],
+    stl: "none",
+    init_rc: ["mt6572-codec-worker.rc"],
+    required: ["libz1_vcodec_bridge"],
+    // The stock decoder corrupts callee-saved VFP registers. Keep private
+    // IPC state in integer registers across calls into the original library.
+    cflags: ["-mfpu=none", "-Wall", "-Wextra", "-Werror"],
+}
+prebuilt_etc {
+    name: "z1-codec2-seccomp-ext",
+    vendor: true,
+    src: "codec2.vendor.ext.policy",
+    filename: "codec2.vendor.ext.policy",
+    sub_dir: "seccomp_policy",
+}
+
+cc_binary {
+    name: "mt6572-encoder-worker",
+    vendor: true,
+    compile_multilib: "32",
+    srcs: ["encoder-worker.c"],
+    shared_libs: ["libdl"],
+    stl: "none",
+    init_rc: ["mt6572-encoder-worker.rc"],
+    required: ["libz1_vcodec_bridge"],
+    cflags: ["-mfpu=none", "-Wall", "-Wextra", "-Werror"],
+}
+
+cc_library_shared {
+    name: "libz1_vcodec_bridge",
+    vendor: true,
+    compile_multilib: "32",
+    srcs: ["legacy-control-bridge.c", "val-buffer-bridge.c"],
+    shared_libs: ["libdl"],
+    stl: "none",
+    ldflags: ["-Wl,-z,global"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}

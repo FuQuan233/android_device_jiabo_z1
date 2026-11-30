@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MediaCodecs>
+    <Decoders>
+        <MediaCodec name="c2.mt6572.avc.decoder" type="video/avc" rank="256">
+            <Limit name="size" min="16x16" max="640x480" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-36000" />
+            <Limit name="bitrate" range="1-10000000" />
+            <Limit name="concurrent-instances" max="1" />
+        </MediaCodec>
+    </Decoders>
+    <Encoders>
+        <MediaCodec name="c2.mt6572.mpeg4.encoder" type="video/mp4v-es" rank="256">
+            <Limit name="size" min="128x96" max="320x240" />
+            <Limit name="alignment" value="16x16" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="90-9000" />
+            <Limit name="frame-rate" range="15-30" />
+            <Limit name="bitrate" range="64000-384000" />
+            <Limit name="concurrent-instances" max="1" />
+        </MediaCodec>
+    </Encoders>
+</MediaCodecs>

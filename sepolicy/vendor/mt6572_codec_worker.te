@@ -1,0 +1,22 @@
+type mt6572_codec_worker, domain;
+type mt6572_codec_worker_exec, exec_type, vendor_file_type, file_type;
+type mt6572_vcodec_device, dev_type;
+type mt6572_vcodec_socket, file_type;
+type mt6572_vcodec_library_file, vendor_file_type, file_type;
+
+init_daemon_domain(mt6572_codec_worker)
+allow mt6572_codec_worker mt6572_vcodec_device:chr_file { rw_file_perms map };
+allow mt6572_codec_worker mt6572_vcodec_library_file:dir r_dir_perms;
+allow mt6572_codec_worker mt6572_vcodec_library_file:file { r_file_perms execute map };
+allow mt6572_codec_worker dmabuf_system_heap_device:chr_file rw_file_perms;
+allow mt6572_codec_worker self:unix_stream_socket create_stream_socket_perms;
+allow mt6572_codec_worker self:process { fork sigchld signal };
+allow mt6572_codec_worker mt6572_vcodec_socket:sock_file { read write getattr setattr };
+userdebug_or_eng(`allow mt6572_codec_worker self:capability sys_rawio;')
+unix_socket_connect(mediacodec, mt6572_vcodec, mt6572_codec_worker)
+
+allow mediacodec appdomain:memfd_file { getattr read write map };
+userdebug_or_eng(`
+    allow mediacodec shell:memfd_file { getattr read write map };
+    allow shell mediacodec:memfd_file { getattr read write map };
+')
