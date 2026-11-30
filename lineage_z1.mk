@@ -75,6 +75,11 @@ PRODUCT_VENDOR_PROPERTIES += \
     vendor.hwc.drm.device=/dev/dri/card0 \
     ro.vendor.hwc.use_overlay_planes=false
 
+# Use the AIDL software Codec2 store and the framework encoder input surface.
+PRODUCT_VENDOR_PROPERTIES += \
+    media.c2.hal.selection=aidl \
+    debug.stagefright.c2inputsurface=-1
+
 PRODUCT_SYSTEM_PROPERTIES += persist.sys.usb.config=adb
 
 PRODUCT_COPY_FILES += \
