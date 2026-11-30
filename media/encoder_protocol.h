@@ -10,11 +10,27 @@
 #define MT6572_ENC_VERSION UINT32_C(2)
 #define MT6572_ENC_MAX_WIDTH UINT32_C(320)
 #define MT6572_ENC_MAX_HEIGHT UINT32_C(240)
-#define MT6572_ENC_MAX_FRAME_BYTES (MT6572_ENC_MAX_WIDTH * MT6572_ENC_MAX_HEIGHT * 3 / 2)
+#define MT6572_ENC_H263_MAX_WIDTH UINT32_C(352)
+#define MT6572_ENC_H263_MAX_HEIGHT UINT32_C(288)
+#define MT6572_ENC_MAX_FRAME_BYTES (MT6572_ENC_H263_MAX_WIDTH * MT6572_ENC_H263_MAX_HEIGHT * 3 / 2)
+#define MT6572_ENC_MPEG4 UINT32_C(1)
+#define MT6572_ENC_H263 UINT32_C(4)
 #define MT6572_ENC_MAX_PACKET_BYTES UINT32_C(4194304)
 #define MT6572_ENC_MAX_CSD_BYTES UINT32_C(65536)
 #define MT6572_ENC_FLAG_EOS UINT32_C(1)
 #define MT6572_ENC_FLAG_KEY_FRAME UINT32_C(2)
+
+/* H.263 Baseline uses a picture-header source format to signal the size. */
+static inline unsigned mt6572_enc_h263_source_format(uint32_t width, uint32_t height)
+{
+    if (width == 128 && height == 96)
+        return 1;
+    if (width == 176 && height == 144)
+        return 2;
+    if (width == MT6572_ENC_H263_MAX_WIDTH && height == MT6572_ENC_H263_MAX_HEIGHT)
+        return 3;
+    return 0;
+}
 
 enum mt6572_enc_command {
     MT6572_ENC_CONFIG = 1,
@@ -29,14 +45,15 @@ enum mt6572_enc_command {
     MT6572_ENC_ERROR = 0xff,
 };
 struct mt6572_enc_config {
-    uint32_t codec; /* Stock format 1 = MPEG-4. */
+    uint32_t codec; /* Stock format MT6572_ENC_MPEG4 or MT6572_ENC_H263. */
     uint32_t width, height;
     uint32_t bitrate; /* bits/second */
     uint32_t frame_rate; /* integer frames/second */
     uint32_t key_interval; /* frames; B frames are disabled */
-    uint32_t level; /* MPEG-4 Simple Profile Level 0 or 3. */
+    uint32_t level; /* MPEG-4 Simple Level 0/3 or H.263 Baseline Level 40. */
 };
-/* CONFIG takes exactly config and emits a sequence header, then ACK.
+/* CONFIG takes exactly config and emits codec initialization data, then ACK.
+ * H.263 carries its picture header in each packet, so its initialization data is empty.
  * FRAME takes packed I420, emits zero or more PACKETs and ACK. PACKET token
  * and PTS identify its originating input, including a previous pipeline input;
  * its only possible flag is KEY_FRAME. CSD/ACK/ERROR flags are zero.

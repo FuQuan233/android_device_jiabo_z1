@@ -17,8 +17,8 @@
 #include <unistd.h>
 
 enum {
-    MPEG4 = 1,
     MPEG4_SIMPLE = 1 << 14,
+    H263_BASELINE = 1,
     VOS_LEVEL_0 = 8,
     VOS_LEVEL_3 = 3,
     LEGACY_LEVEL_3 = 9,
@@ -224,14 +224,19 @@ static bool uses_level_0(const struct mt6572_enc_config *c)
 
 static bool supported(const struct mt6572_enc_config *c)
 {
+    if (c->frame_rate < 15 || c->frame_rate > 30 ||
+        c->bitrate < 64000 || c->bitrate > 384000 ||
+        !c->key_interval || c->key_interval > 1000)
+        return false;
+    if (c->codec == MT6572_ENC_H263)
+        return c->level == 40 && mt6572_enc_h263_source_format(c->width, c->height);
     bool level_0 = uses_level_0(c);
-    return c->codec == MPEG4 && (c->level == VOS_LEVEL_3 || (c->level == 0 && level_0)) &&
+    return c->codec == MT6572_ENC_MPEG4 &&
+           (c->level == VOS_LEVEL_3 || (c->level == 0 && level_0)) &&
            c->width >= 128 && c->height >= 96 &&
            c->width <= MT6572_ENC_MAX_WIDTH && c->height <= MT6572_ENC_MAX_HEIGHT &&
            !(c->width % 16) && !(c->height % 16) &&
-           c->frame_rate >= 15 && c->frame_rate <= 30 &&
-           c->bitrate >= 64000 && c->bitrate <= (level_0 ? 64000u : 384000u) &&
-           c->key_interval && c->key_interval <= 1000;
+           (!level_0 || c->bitrate == 64000);
 }
 
 static int encode_header(const struct session *s, struct bitstream_info *output,
@@ -264,6 +269,7 @@ static int configure(struct session *s, const struct mt6572_enc_config *c,
     if (!supported(c))
         return ENOTSUP;
 
+    const bool h263 = c->codec == MT6572_ENC_H263;
     s->config = *c;
     s->frame_bytes = c->width * c->height * 3 / 2;
     if (api.power(1))
@@ -279,7 +285,8 @@ static int configure(struct session *s, const struct mt6572_enc_config *c,
 
     s->coding = (struct encoder_coding){c->key_interval, (c->bitrate + 999) / 1000};
     s->settings = (struct encoder_settings){
-        .color = I420, .profile = MPEG4_SIMPLE, .level = LEGACY_LEVEL_3,
+        .color = I420, .profile = h263 ? H263_BASELINE : MPEG4_SIMPLE,
+        .level = LEGACY_LEVEL_3,
         .width = c->width, .height = c->height,
         .stride = c->width, .slice_height = c->height,
         .p_frames = c->key_interval - 1, .frame_rate = c->frame_rate,
@@ -290,7 +297,7 @@ static int configure(struct session *s, const struct mt6572_enc_config *c,
         .start_va = s->header_buffer.va,
     };
     struct encode_result result = {0};
-    if (api.create(&s->instance, MPEG4) || !s->instance || api.init(s->instance) ||
+    if (api.create(&s->instance, c->codec) || !s->instance || api.init(s->instance) ||
         api.set(s->instance, SET_ENCODER_PARAMETERS, &s->settings, NULL))
         return release_power(EIO);
     error = encode_header(s, &output, &result);
@@ -300,7 +307,8 @@ static int configure(struct session *s, const struct mt6572_enc_config *c,
         api.sync(1))
         return release_power(EOVERFLOW);
     const uint8_t *header = (void *)(uintptr_t)s->header_buffer.va;
-    if (!sequence_matches(header, output.bytes, uses_level_0(c) ? VOS_LEVEL_0 : VOS_LEVEL_3))
+    if (h263 ? output.bytes != 0 :
+        !sequence_matches(header, output.bytes, uses_level_0(c) ? VOS_LEVEL_0 : VOS_LEVEL_3))
         return release_power(EPROTO);
 
     error = release_power(0);
@@ -324,16 +332,26 @@ static int emit_packet(struct session *s, uint32_t address, uint32_t bytes, bool
         return EPROTO;
 
     const uint8_t *packet = (const uint8_t *)(uintptr_t)address;
-    size_t vop = 0;
-    while (vop + 5 <= bytes) {
-        if (!packet[vop] && !packet[vop + 1] && packet[vop + 2] == 1 &&
-            packet[vop + 3] == 0xb6)
-            break;
-        ++vop;
+    bool key_frame;
+    if (s->config.codec == MT6572_ENC_H263) {
+        unsigned source_format = mt6572_enc_h263_source_format(s->config.width, s->config.height);
+        if (packet[0] || packet[1] || (packet[2] & 0xfc) != 0x80 ||
+            (packet[3] & 3) != 2 || ((packet[4] >> 2) & 7) != source_format)
+            return EPROTO;
+        key_frame = !(packet[4] & 2);
+    } else {
+        size_t vop = 0;
+        while (vop + 5 <= bytes) {
+            if (!packet[vop] && !packet[vop + 1] && packet[vop + 2] == 1 &&
+                packet[vop + 3] == 0xb6)
+                break;
+            ++vop;
+        }
+        if (vop + 5 > bytes)
+            return EPROTO;
+        key_frame = !(packet[vop + 4] & 0xc0);
     }
-    if (vop + 5 > bytes)
-        return EPROTO;
-    uint32_t flags = (packet[vop + 4] & 0xc0) ? 0 : MT6572_ENC_FLAG_KEY_FRAME;
+    uint32_t flags = key_frame ? MT6572_ENC_FLAG_KEY_FRAME : 0;
     struct frame_slot *oldest = &s->slots[s->head];
     int error = emit ? reply(s, MT6572_ENC_PACKET, oldest->token, oldest->pts, flags,
                              packet, bytes) : 0;
@@ -477,7 +495,7 @@ static int reset(struct session *s)
     if (s->instance) {
         if (!s->opened || api.power(1))
             return EIO;
-        int error = api.deinit(s->instance) || api.release(s->instance, MPEG4) ? EIO : 0;
+        int error = api.deinit(s->instance) || api.release(s->instance, s->config.codec) ? EIO : 0;
         error = release_power(error);
         if (error)
             return error;

@@ -15,13 +15,14 @@ class C2Mt6572Mpeg4Enc final : public SimpleC2Component {
 public:
     class IntfImpl;
     static constexpr const char* kMpeg4Name = "c2.mt6572.mpeg4.encoder";
-    static c2_status_t CreateComponent(c2_node_id_t id,
+    static constexpr const char* kH263Name = "c2.mt6572.h263.encoder";
+    static c2_status_t CreateComponent(c2_node_id_t id, bool h263,
         const std::shared_ptr<C2ReflectorHelper>& helper,
         std::shared_ptr<C2Component>* component);
-    static c2_status_t CreateInterface(c2_node_id_t id,
+    static c2_status_t CreateInterface(c2_node_id_t id, bool h263,
         const std::shared_ptr<C2ReflectorHelper>& helper,
         std::shared_ptr<C2ComponentInterface>* interface);
-    C2Mt6572Mpeg4Enc(c2_node_id_t id, const std::shared_ptr<IntfImpl>& intf);
+    C2Mt6572Mpeg4Enc(c2_node_id_t id, bool h263, const std::shared_ptr<IntfImpl>& intf);
     ~C2Mt6572Mpeg4Enc() override;
     c2_status_t flush_sm(flush_mode_t mode,
         std::list<std::unique_ptr<C2Work>>* const flushedWork) override;

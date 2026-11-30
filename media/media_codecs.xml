@@ -11,6 +11,15 @@
         </MediaCodec>
     </Decoders>
     <Encoders>
+        <MediaCodec name="c2.mt6572.h263.encoder" type="video/3gpp" rank="256">
+            <Limit name="size" min="128x96" max="352x288" />
+            <Limit name="alignment" value="16x16" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="90-11880" />
+            <Limit name="frame-rate" range="15-30" />
+            <Limit name="bitrate" range="64000-384000" />
+            <Limit name="concurrent-instances" max="1" />
+        </MediaCodec>
         <MediaCodec name="c2.mt6572.mpeg4.encoder" type="video/mp4v-es" rank="256">
             <Limit name="size" min="128x96" max="320x240" />
             <Limit name="alignment" value="16x16" />

@@ -46,10 +46,11 @@ Mt6572ComponentStore::Mt6572ComponentStore()
     };
     add(C2Mt6572AvcDec::kName, C2Component::KIND_DECODER, "video/avc");
     add(C2Mt6572Mpeg4Enc::kMpeg4Name, C2Component::KIND_ENCODER, "video/mp4v-es");
+    add(C2Mt6572Mpeg4Enc::kH263Name, C2Component::KIND_ENCODER, "video/3gpp");
 }
 C2String Mt6572ComponentStore::getName() const { return "mt6572"; }
 static bool isEncoderName(const C2String& name) {
-    return name == C2Mt6572Mpeg4Enc::kMpeg4Name;
+    return name == C2Mt6572Mpeg4Enc::kMpeg4Name || name == C2Mt6572Mpeg4Enc::kH263Name;
 }
 c2_status_t Mt6572ComponentStore::createComponent(C2String name,
         std::shared_ptr<C2Component>* component) {
@@ -66,7 +67,8 @@ c2_status_t Mt6572ComponentStore::createComponent(C2String name,
     if (!id) return C2_NO_MEMORY;
     c2_status_t status = decoder ?
             C2Mt6572AvcDec::CreateComponent(id, mReflector, component) :
-            C2Mt6572Mpeg4Enc::CreateComponent(id, mReflector, component);
+            C2Mt6572Mpeg4Enc::CreateComponent(id, name == C2Mt6572Mpeg4Enc::kH263Name,
+                                            mReflector, component);
     if (status == C2_OK) active = *component;
     return status;
 }
@@ -79,7 +81,8 @@ c2_status_t Mt6572ComponentStore::createInterface(C2String name,
     c2_node_id_t id = mNextId.fetch_add(1);
     if (!id) return C2_NO_MEMORY;
     return decoder ? C2Mt6572AvcDec::CreateInterface(id, mReflector, interface) :
-            C2Mt6572Mpeg4Enc::CreateInterface(id, mReflector, interface);
+            C2Mt6572Mpeg4Enc::CreateInterface(id, name == C2Mt6572Mpeg4Enc::kH263Name,
+                                            mReflector, interface);
 }
 std::vector<std::shared_ptr<const C2Component::Traits>> Mt6572ComponentStore::listComponents() {
     return mTraits;

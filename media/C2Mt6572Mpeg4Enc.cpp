@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #define LOG_TAG "C2Mt6572Mpeg4Enc"
 #include "C2Mt6572Mpeg4Enc.h"
+#include "encoder_protocol.h"
 #include <Codec2BufferUtils.h>
 #include <C2PlatformSupport.h>
 #include <SimpleC2Interface.h>
@@ -22,10 +23,13 @@ constexpr uint32_t kConfig = 1, kFrame = 2, kDrain = 3;
 constexpr uint32_t kAck = 0x81, kCsd = 0x82, kPacket = 0x83, kDrained = 0x84, kError = 0xff;
 constexpr uint32_t kEos = 1, kKeyFrame = 2, kMaxPayload = 4 * 1024 * 1024, kMaxCsd = 65536;
 constexpr char kSocket[] = "/dev/socket/mt6572-venc";
-constexpr uint32_t kMinWidth = 128, kMaxWidth = 320;
-constexpr uint32_t kMinHeight = 96, kMaxHeight = 240;
+constexpr uint32_t kMinWidth = 128, kMaxWidth = MT6572_ENC_MAX_WIDTH;
+constexpr uint32_t kMinHeight = 96, kMaxHeight = MT6572_ENC_MAX_HEIGHT;
 constexpr uint32_t kMinBitrate = 64000, kMaxBitrate = 384000;
 constexpr uint32_t kMinFps = 15, kMaxFps = 30;
+const char* componentName(bool h263) {
+    return h263 ? C2Mt6572Mpeg4Enc::kH263Name : C2Mt6572Mpeg4Enc::kMpeg4Name;
+}
 struct Header {
     uint32_t magic, version, command, bytes;
     uint64_t token;
@@ -158,9 +162,10 @@ private:
 
 class C2Mt6572Mpeg4Enc::IntfImpl : public SimpleInterface<void>::BaseParams {
 public:
-    IntfImpl(const std::shared_ptr<C2ReflectorHelper>& helper)
-        : SimpleInterface<void>::BaseParams(helper, kMpeg4Name, C2Component::KIND_ENCODER,
-                C2Component::DOMAIN_VIDEO, MEDIA_MIMETYPE_VIDEO_MPEG4) {
+    IntfImpl(bool h263, const std::shared_ptr<C2ReflectorHelper>& helper)
+        : SimpleInterface<void>::BaseParams(helper, componentName(h263), C2Component::KIND_ENCODER,
+                C2Component::DOMAIN_VIDEO,
+                h263 ? MEDIA_MIMETYPE_VIDEO_H263 : MEDIA_MIMETYPE_VIDEO_MPEG4), mH263(h263) {
         noPrivateBuffers(); noInputReferences(); noOutputReferences(); noInputLatency(); noTimeStretch();
         addParameter(DefineParam(mAttributes, C2_PARAMKEY_COMPONENT_ATTRIBUTES)
             .withConstValue(new C2ComponentAttributesSetting(C2Component::ATTRIB_IS_TEMPORAL)).build());
@@ -173,11 +178,19 @@ public:
             .withSetter(Setter<decltype(*mPixelFormat)>::StrictValueWithNoDeps).build());
         addParameter(DefineParam(mDelay, C2_PARAMKEY_OUTPUT_DELAY)
             .withConstValue(new C2PortActualDelayTuning::output(1)).build());
-        addParameter(DefineParam(mSize, C2_PARAMKEY_PICTURE_SIZE)
-            .withDefault(new C2StreamPictureSizeInfo::input(0u, 320, 240))
-            .withFields({C2F(mSize, width).inRange(kMinWidth, kMaxWidth, 16),
-                         C2F(mSize, height).inRange(kMinHeight, kMaxHeight, 16)})
-            .withSetter(SizeSetter).build());
+        if (mH263) {
+            addParameter(DefineParam(mSize, C2_PARAMKEY_PICTURE_SIZE)
+                .withDefault(new C2StreamPictureSizeInfo::input(0u, 176, 144))
+                .withFields({C2F(mSize, width).oneOf({128, 176, MT6572_ENC_H263_MAX_WIDTH}),
+                             C2F(mSize, height).oneOf({96, 144, MT6572_ENC_H263_MAX_HEIGHT})})
+                .withSetter(H263SizeSetter).build());
+        } else {
+            addParameter(DefineParam(mSize, C2_PARAMKEY_PICTURE_SIZE)
+                .withDefault(new C2StreamPictureSizeInfo::input(0u, kMaxWidth, kMaxHeight))
+                .withFields({C2F(mSize, width).inRange(kMinWidth, kMaxWidth, 16),
+                             C2F(mSize, height).inRange(kMinHeight, kMaxHeight, 16)})
+                .withSetter(SizeSetter).build());
+        }
         addParameter(DefineParam(mFrameRate, C2_PARAMKEY_FRAME_RATE)
             .withDefault(new C2StreamFrameRateInfo::output(0u, float(kMaxFps)))
             .withFields({C2F(mFrameRate, value).inRange(float(kMinFps), float(kMaxFps))})
@@ -190,22 +203,32 @@ public:
             .withDefault(new C2StreamSyncFrameIntervalTuning::output(0u, 1000000))
             .withFields({C2F(mSyncInterval, value).inRange(0, 10000000)})
             .withSetter(Setter<decltype(*mSyncInterval)>::StrictValueWithNoDeps).build());
-        addParameter(DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
-            .withDefault(new C2StreamProfileLevelInfo::output(0u,
-                C2Config::PROFILE_MP4V_SIMPLE, C2Config::LEVEL_MP4V_3))
-            .withFields({C2F(mProfileLevel, profile).equalTo(C2Config::PROFILE_MP4V_SIMPLE),
-                         C2F(mProfileLevel, level).oneOf({C2Config::LEVEL_MP4V_0,
-                                                        C2Config::LEVEL_MP4V_3})})
-            .withSetter(ProfileSetter).build());
+        if (mH263) {
+            addParameter(DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
+                .withDefault(new C2StreamProfileLevelInfo::output(0u,
+                    C2Config::PROFILE_H263_BASELINE, C2Config::LEVEL_H263_40))
+                .withFields({C2F(mProfileLevel, profile).equalTo(C2Config::PROFILE_H263_BASELINE),
+                             C2F(mProfileLevel, level).equalTo(C2Config::LEVEL_H263_40)})
+                .withSetter(ProfileSetter).build());
+        } else {
+            addParameter(DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
+                .withDefault(new C2StreamProfileLevelInfo::output(0u,
+                    C2Config::PROFILE_MP4V_SIMPLE, C2Config::LEVEL_MP4V_3))
+                .withFields({C2F(mProfileLevel, profile).equalTo(C2Config::PROFILE_MP4V_SIMPLE),
+                             C2F(mProfileLevel, level).oneOf({C2Config::LEVEL_MP4V_0,
+                                                            C2Config::LEVEL_MP4V_3})})
+                .withSetter(ProfileSetter).build());
+        }
     }
     Config config_l() const {
-        const uint32_t level = mProfileLevel->level == C2Config::LEVEL_MP4V_0 ? 0u : 3u;
         const float frameRate = mFrameRate->value;
         uint32_t fps = std::isfinite(frameRate) && frameRate >= kMinFps && frameRate <= kMaxFps
             ? static_cast<uint32_t>(std::lround(frameRate)) : 0;
         uint32_t keyInterval = mSyncInterval->value >= 0 && mSyncInterval->value <= 10000000 ?
             static_cast<uint32_t>(std::max(1.0, std::round(double(mSyncInterval->value) * fps / 1000000.0))) : 0;
-        return Config{1u, mSize->width, mSize->height, mBitrate->value, fps, keyInterval, level};
+        const uint32_t level = mH263 ? 40 : (mProfileLevel->level == C2Config::LEVEL_MP4V_0 ? 0 : 3);
+        return Config{mH263 ? MT6572_ENC_H263 : MT6572_ENC_MPEG4,
+                      mSize->width, mSize->height, mBitrate->value, fps, keyInterval, level};
     }
 private:
     static C2R ProfileSetter(bool, const C2P<C2StreamProfileLevelInfo::output>& old,
@@ -234,6 +257,17 @@ private:
         }
         return r;
     }
+    static C2R H263SizeSetter(bool mayBlock, const C2P<C2StreamPictureSizeInfo::input>& old,
+                             C2P<C2StreamPictureSizeInfo::input>& me) {
+        C2R result = SizeSetter(mayBlock, old, me);
+        if (mt6572_enc_h263_source_format(me.v.width, me.v.height)) return result;
+        result = result.plus(C2SettingResultBuilder::BadValue(me.F(me.v.width)))
+                       .plus(C2SettingResultBuilder::BadValue(me.F(me.v.height)));
+        me.set().width = old.v.width;
+        me.set().height = old.v.height;
+        return result;
+    }
+    const bool mH263;
     std::shared_ptr<C2ComponentAttributesSetting> mAttributes;
     std::shared_ptr<C2StreamUsageTuning::input> mUsage;
     std::shared_ptr<C2StreamPixelFormatInfo::input> mPixelFormat;
@@ -249,20 +283,21 @@ bool C2Mt6572Mpeg4Enc::Config::operator==(const Config& other) const {
     return codec == other.codec && width == other.width && height == other.height &&
         bitrate == other.bitrate && fps == other.fps && keyInterval == other.keyInterval && level == other.level;
 }
-c2_status_t C2Mt6572Mpeg4Enc::CreateComponent(c2_node_id_t id,
+c2_status_t C2Mt6572Mpeg4Enc::CreateComponent(c2_node_id_t id, bool h263,
         const std::shared_ptr<C2ReflectorHelper>& helper, std::shared_ptr<C2Component>* component) {
     if (!helper || !component) return C2_BAD_VALUE;
-    *component = std::make_shared<C2Mt6572Mpeg4Enc>(id, std::make_shared<IntfImpl>(helper));
+    *component = std::make_shared<C2Mt6572Mpeg4Enc>(id, h263, std::make_shared<IntfImpl>(h263, helper));
     return C2_OK;
 }
-c2_status_t C2Mt6572Mpeg4Enc::CreateInterface(c2_node_id_t id,
+c2_status_t C2Mt6572Mpeg4Enc::CreateInterface(c2_node_id_t id, bool h263,
         const std::shared_ptr<C2ReflectorHelper>& helper, std::shared_ptr<C2ComponentInterface>* intf) {
     if (!helper || !intf) return C2_BAD_VALUE;
-    *intf = std::make_shared<SimpleInterface<IntfImpl>>(kMpeg4Name, id, std::make_shared<IntfImpl>(helper));
+    *intf = std::make_shared<SimpleInterface<IntfImpl>>(
+            componentName(h263), id, std::make_shared<IntfImpl>(h263, helper));
     return C2_OK;
 }
-C2Mt6572Mpeg4Enc::C2Mt6572Mpeg4Enc(c2_node_id_t id, const std::shared_ptr<IntfImpl>& intf)
-    : SimpleC2Component(std::make_shared<SimpleInterface<IntfImpl>>(kMpeg4Name, id, intf)),
+C2Mt6572Mpeg4Enc::C2Mt6572Mpeg4Enc(c2_node_id_t id, bool h263, const std::shared_ptr<IntfImpl>& intf)
+    : SimpleC2Component(std::make_shared<SimpleInterface<IntfImpl>>(componentName(h263), id, intf)),
       mIntf(intf), mClient(std::make_unique<EncoderClient>()) {}
 C2Mt6572Mpeg4Enc::~C2Mt6572Mpeg4Enc() { onRelease(); }
 
@@ -344,16 +379,21 @@ c2_status_t C2Mt6572Mpeg4Enc::ensureConfigured(const std::unique_ptr<C2Work>& cu
         const std::shared_ptr<C2BlockPool>& pool) {
     Config config;
     { IntfImpl::Lock lock = mIntf->lock(); config = mIntf->config_l(); }
-    if (config.codec != 1 || (config.level != 0 && config.level != 3) ||
-        config.width < kMinWidth || config.width > kMaxWidth ||
-        config.height < kMinHeight || config.height > kMaxHeight ||
-        config.width % 16 || config.height % 16 ||
-        config.bitrate < kMinBitrate || config.bitrate > kMaxBitrate ||
+    if (config.bitrate < kMinBitrate || config.bitrate > kMaxBitrate ||
         config.fps < kMinFps || config.fps > kMaxFps ||
         !config.keyInterval || config.keyInterval > 300) return C2_BAD_VALUE;
-    const bool stockLevelZero = config.width <= 176 && config.height <= 144 && config.fps <= 15;
-    if ((config.level == 0 && !stockLevelZero) ||
-        (stockLevelZero && config.bitrate > 64000)) return C2_BAD_VALUE;
+    if (config.codec == MT6572_ENC_H263) {
+        if (config.level != 40 || !mt6572_enc_h263_source_format(config.width, config.height))
+            return C2_BAD_VALUE;
+    } else {
+        if (config.codec != MT6572_ENC_MPEG4 || (config.level != 0 && config.level != 3) ||
+            config.width < kMinWidth || config.width > kMaxWidth ||
+            config.height < kMinHeight || config.height > kMaxHeight ||
+            config.width % 16 || config.height % 16) return C2_BAD_VALUE;
+        const bool stockLevelZero = config.width <= 176 && config.height <= 144 && config.fps <= 15;
+        if ((config.level == 0 && !stockLevelZero) ||
+            (stockLevelZero && config.bitrate > 64000)) return C2_BAD_VALUE;
+    }
     if (mConfigured) {
         // The native protocol has no in-place bitrate/size command. Do not
         // silently acknowledge new C2 settings while encoding with old ones.
