@@ -73,6 +73,7 @@ PRODUCT_VENDOR_PROPERTIES += \
     ro.hardware.gralloc=minigbm \
     ro.sf.lcd_density=120 \
     vendor.hwc.drm.device=/dev/dri/card0 \
+    vendor.hwc.drm.backlight_min=12 \
     ro.vendor.hwc.use_overlay_planes=false
 
 # Load the private vendor Codec2 store when the original libraries are staged.

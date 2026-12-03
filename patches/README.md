@@ -14,6 +14,16 @@ git -C external/minigbm apply ../../device/jiabo/z1/patches/minigbm-mt6572-uncac
 
 Z1 补丁注册 SimpleDRM 后端，并让 MT6572 的 SimpleDRM 路径从 `system-uncached` 分配共享缓冲区，通过 DMA-BUF 文件描述符做 CPU 映射。实机验证了应用图标、GPU 位图读回、截图和最近任务切换。
 
+Z1 的最低背光档复用 A1260 的 DRM Composer 背光映射。在还未应用该映射的源码树中，从 Android 源码根目录运行以下命令。
+
+```sh
+shared_patch=$(mktemp)
+curl -fsSL -o "$shared_patch" \
+  https://raw.githubusercontent.com/FuQuan233/android_device_aic_a1260/34ee28b3b451b818588086605242c1ca9efb1e56/patches/drm-hwcomposer-mt6580-utgard.patch &&
+  git -C external/drm_hwcomposer apply --include='utils/SysfsBacklightController.*' "$shared_patch"
+rm -f "$shared_patch"
+```
+
 构建 Z1 的 Android 系统前，从源码根目录应用以下 USB 补丁。
 
 ```sh
