@@ -39,6 +39,12 @@ SELinux 策略把 eMMC 遥测节点标为 `sysfs_devices_block`。构建系统�
 git -C system/sepolicy apply ../../device/jiabo/z1/patches/platform-storaged-emmc.patch
 ```
 
+调试版的 `adb remount` 把 `/system` 的改动写入 `/data/vendor/z1_overlayfs`。构建 boot 前应用以下补丁，让第一阶段 init 准备 scratch 挂载点。重启后再次运行 `adb remount` 即可重新挂载已有改动。
+
+```sh
+git -C system/core apply ../../device/jiabo/z1/patches/init-data-overlayfs-scratch.patch
+```
+
 设备配置从 `kernel/aic/mt6580` 构建内核和 DTB，由 Android 构建系统打包 boot。原厂 Mali 用户态位于 `vendor/jiabo/z1-gpu`，配套兼容库的构建脚本在内核的 `tools/mt6572-bringup/mali/build.sh`。
 
 ```sh
