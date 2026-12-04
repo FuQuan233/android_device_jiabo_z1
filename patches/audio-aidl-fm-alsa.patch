@@ -189,12 +189,39 @@ index 98f4d3b..f2a08d0 100644
      ::android::NBAIO_Format getPipeFormat() const;
      ::android::sp<::android::MonoPipe> makeSink(bool writeCanBlock);
 diff --git a/audio/aidl/default/primary/StreamPrimary.cpp b/audio/aidl/default/primary/StreamPrimary.cpp
-index ac0d302..a4d16c9 100644
+index ac0d302..016cd25 100644
 --- a/audio/aidl/default/primary/StreamPrimary.cpp
 +++ b/audio/aidl/default/primary/StreamPrimary.cpp
-@@ -40,7 +40,8 @@ using android::base::GetBoolProperty;
+@@ -17,6 +17,8 @@
+ #define LOG_TAG "AHAL_StreamPrimary"
+
+ #include <cstdio>
++#include <memory>
++#include <string_view>
+
+ #include <Log.h>
+ #include <android-base/parseint.h>
+@@ -39,8 +41,26 @@ using android::base::GetBoolProperty;
+
  namespace aidl::android::hardware::audio::core {
 
++namespace {
++
++void setZ1SpeakerEnabled(bool enabled) {
++    std::unique_ptr<mixer, decltype(&mixer_close)> mixer(
++            mixer_open(primary::PrimaryMixer::kAlsaCard), mixer_close);
++    if (mixer == nullptr || std::string_view(mixer_get_name(mixer.get())) != "mt6572-z1") {
++        return;
++    }
++    // The Z1 jack shares the codec output. This switch only powers the external speaker amp.
++    auto* control = mixer_get_ctl_by_name(mixer.get(), "Speaker Switch");
++    if (control == nullptr || mixer_ctl_set_value(control, 0, enabled) != 0) {
++        LOG(WARNING) << "Unable to set the Z1 speaker amplifier route";
++    }
++}
++
++}  // namespace
++
  StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
 -    : StreamAlsaMonoPipe(context, metadata, 3 /*readWriteRetries*/),
 +    : StreamAlsaMonoPipe(context, metadata, 3 /*readWriteRetries*/,
@@ -202,7 +229,7 @@ index ac0d302..a4d16c9 100644
        mIsAsynchronous(!!getContext().getAsyncCallback()),
        mStubDriver(getContext()) {
      context->startStreamDataProcessor();
-@@ -97,8 +98,10 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
+@@ -97,8 +117,10 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
      if (isStubStreamOnWorker()) {
          return mStubDriver.transfer(buffer, frameCount, actualFrameCount, latencyMs);
      }
@@ -215,7 +242,20 @@ index ac0d302..a4d16c9 100644
      if (!mSkipNextTransfer) {
          RETURN_STATUS_IF_ERROR(
                  StreamAlsaMonoPipe::transfer(buffer, frameCount, actualFrameCount, latencyMs));
-@@ -202,7 +205,8 @@ bool StreamPrimary::useStubStream(
+@@ -159,7 +181,11 @@ ndk::ScopedAStatus StreamPrimary::setConnectedDevices(const ConnectedDevices& de
+             streamDataProcessor->setAudioDevice(devices[0]);
+         }
+     }
+-    return StreamAlsaMonoPipe::setConnectedDevices(devices);
++    auto status = StreamAlsaMonoPipe::setConnectedDevices(devices);
++    if (status.isOk() && !mIsInput) {
++        setZ1SpeakerEnabled(!devices.empty() && devices[0].type.type == AudioDeviceType::OUT_SPEAKER);
++    }
++    return status;
+ }
+
+ std::vector<alsa::DeviceProfile> StreamPrimary::getDeviceProfiles() {
+@@ -202,7 +228,8 @@ bool StreamPrimary::useStubStream(
              GetBoolProperty("ro.boot.audio.tinyalsa.ignore_output", false);
      if (isInput) {
          return kSimulateInput || device.type.type == AudioDeviceType::IN_TELEPHONY_RX ||
