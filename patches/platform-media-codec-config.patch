@@ -1,0 +1,9 @@
+diff --git a/private/mediacodeclist_generator.te b/private/mediacodeclist_generator.te
+index cd9b9e6..14c5bab 100644
+--- a/private/mediacodeclist_generator.te
++++ b/private/mediacodeclist_generator.te
+@@ -9,3 +9,4 @@ add_service(mediacodeclist_generator, mediacodeclist_generator_service)
+ # Querying Codec HALs
+ hal_client_domain(mediacodeclist_generator, hal_omx)
+ hal_client_domain(mediacodeclist_generator, hal_codec2)
++get_prop(mediacodeclist_generator, media_config_prop)

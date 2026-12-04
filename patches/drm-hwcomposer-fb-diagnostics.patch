@@ -1,0 +1,25 @@
+diff --git a/drm/DrmFbImporter.cpp b/drm/DrmFbImporter.cpp
+index d8f5e1b..ca96eef 100644
+--- a/drm/DrmFbImporter.cpp
++++ b/drm/DrmFbImporter.cpp
+@@ -85,7 +85,10 @@ auto DrmFbIdHandle::CreateInstance(BufferInfo *bo, GemHandle first_gem_handle,
+                                      DRM_MODE_FB_MODIFIERS);
+   }
+   if (err != 0) {
+-    ALOGE("could not create drm fb %d", err);
++    ALOGE("Could not create DRM framebuffer: %ux%u format 0x%08" PRIx32
++          " pitch %u offset %u modifier 0x%" PRIx64 ": %d",
++          bo->width, bo->height, bo->format, bo->pitches[0], bo->offsets[0],
++          bo->modifiers[0], err);
+     local.reset();
+   }
+
+@@ -97,7 +100,7 @@ DrmFbIdHandle::~DrmFbIdHandle() {
+   ATRACE_NAME("Close FB and dmabufs");
+
+   /* Destroy framebuffer object */
+-  if (drmModeRmFB(*drm_fd_, fb_id_) != 0) {
++  if (fb_id_ != 0 && drmModeRmFB(*drm_fd_, fb_id_) != 0) {
+     ALOGE("Failed to rm fb");
+   }
+

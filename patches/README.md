@@ -1,68 +1,53 @@
-# 佳伯 Z1 源码补丁
+# 佳伯 Z1 的 Android 源码补丁
 
-从 Android 源码根目录依次应用两个 minigbm 补丁，再构建 Z1。第一个补丁与 A1260 共用，包含让分配器释放 DRM master 的修复。如果工作区已经应用了这份公共补丁，从第二条 `git apply` 开始。
+`series` 每行记录 Android 子仓库、已核对的上游提交和补丁文件。同一个仓库的补丁按文件中的顺序应用。内核和设备配置仍由各自的 Git 仓库管理。
 
-```sh
-shared_patch=$(mktemp)
-curl -fsSL -o "$shared_patch" \
-  https://raw.githubusercontent.com/FuQuan233/android_device_aic_a1260/88415692257d2aaf78f049fa9e6a6b4f73a00e77/patches/minigbm-mt6580-display-and-lima.patch &&
-  git -C external/minigbm apply "$shared_patch"
-rm -f "$shared_patch"
+## 从干净源码构建
 
-git -C external/minigbm apply ../../device/jiabo/z1/patches/minigbm-mt6572-uncached-buffers.patch
-```
+当前产品配置包含 TWRP 的 Soong 配置。在首次同步源码前，将 `twrp-local-manifest.xml` 放到 `.repo/local_manifests/`，然后用 `repo sync` 获取清单固定的 Recovery 和 TWRP vendor 仓库。如果已有另一份清单替换同两个项目，使用其中一份。其余子仓库的补丁基线见 `series`。
 
-Z1 补丁注册 SimpleDRM 后端，并让 MT6572 的 SimpleDRM 路径从 `system-uncached` 分配共享缓冲区，通过 DMA-BUF 文件描述符做 CPU 映射。实机验证了应用图标、GPU 位图读回、截图和最近任务切换。
-
-Z1 的最低背光档复用 A1260 的 DRM Composer 背光映射。在还未应用该映射的源码树中，从 Android 源码根目录运行以下命令。
+在 Android 源码根目录运行以下命令。第一遍检查所有子仓库的版本，再按顺序应用补丁。
 
 ```sh
-shared_patch=$(mktemp)
-curl -fsSL -o "$shared_patch" \
-  https://raw.githubusercontent.com/FuQuan233/android_device_aic_a1260/34ee28b3b451b818588086605242c1ca9efb1e56/patches/drm-hwcomposer-mt6580-utgard.patch &&
-  git -C external/drm_hwcomposer apply --include='utils/SysfsBacklightController.*' "$shared_patch"
-rm -f "$shared_patch"
+(
+    set -eu
+    patch_dir="$PWD/device/jiabo/z1/patches"
+
+    while read -r project base patch; do
+        if [ "$(git -C "$project" rev-parse HEAD)" != "$base" ]; then
+            printf '%s 的补丁基线应为 %s\n' "$project" "$base" >&2
+            exit 1
+        fi
+    done < "$patch_dir/series"
+
+    while read -r project base patch; do
+        git -C "$project" apply "$patch_dir/$patch"
+    done < "$patch_dir/series"
+)
 ```
-
-构建 Z1 的 Android 系统前，从源码根目录应用以下 USB 补丁。
-
-```sh
-git -C frameworks/base apply ../../device/jiabo/z1/patches/frameworks-base-legacy-usb-enumeration.patch
-git -C packages/apps/Settings apply ../../../device/jiabo/z1/patches/settings-legacy-usb-peripheral-role.patch
-```
-
-Z1 的 USB 控制器使用固定的设备模式。Settings 根据 USB gadget 的连接事件识别数据角色，以启用文件传输和照片传输选项。Android USB 服务会在模式切换期间等待电脑重新枚举，超时后恢复默认模式。
-
-SELinux 策略把 eMMC 遥测节点标为 `sysfs_devices_block`。构建系统镜像前应用以下补丁，供 `storaged` 读取 eMMC 版本及磨损指标。已应用 A1260 同类规则的共用工作区可跳过。
-
-```sh
-git -C system/sepolicy apply ../../device/jiabo/z1/patches/platform-storaged-emmc.patch
-```
-
-Z1 的 system 和 vendor 使用可写的 ext4。调试版可以用 `adb root` 和 `adb remount` 直接将两者重新挂载为可写。构建新版 boot 时应使用 Android 原生 init。
 
 设备配置从 `kernel/aic/mt6580` 构建内核和 DTB，由 Android 构建系统打包 boot。原厂 Mali 用户态位于 `vendor/jiabo/z1-gpu`，配套兼容库的构建脚本在内核的 `tools/mt6572-bringup/mali/build.sh`。
 
 ```sh
 source build/envsetup.sh
 lunch lineage_z1-cp2a-userdebug
-m -j24 bootimage vendorimage
+m -j24 bootimage vendorimage systemimage
 ```
 
-FM 收音机使用原厂 MT6627 DSP 补丁和系数。用 `debugfs` 从原厂
-`system.img` 的 `/etc/firmware/mt6627/` 提取
-`mt6627_fm_v1_patch.bin` 和 `mt6627_fm_v1_coeff.bin`，保存到
-`vendor/jiabo/z1-wireless/firmware/mt6627/`。这两个文件是芯片固件，适用于同款 Z1。
+Z1 的 system 和 vendor 使用 ext4。调试版可以用 `adb root` 和 `adb remount` 直接重新挂载为可写。新版 boot 使用 Android 原生 init。
 
-构建前应用音频 HAL 补丁，使带 ALSA 地址的 FM 输入使用板载声卡。实机的主音频 HAL 使用阻塞式 ALSA 读写，避免模拟器路径的跳帧和补静音。
+## 补丁覆盖的功能
 
-```sh
-git -C hardware/interfaces apply ../../device/jiabo/z1/patches/audio-aidl-fm-alsa.patch
-```
+- minigbm 的公共补丁沿用 A1260 设备树的 `88415692257d2aaf78f049fa9e6a6b4f73a00e77` 版本。Z1 在此基础上注册 SimpleDRM 后端并使用 `system-uncached` DMA-BUF，以修复 Mali 共享缓冲区的渲染问题。DRM Composer 的最低背光档沿用 A1260 的实现。
+- USB 框架等待 USB gadget 重新枚举并处理超时。Settings 根据固定设备模式下的 USB 连接状态启用文件传输和照片传输。
+- Connectivity 为 MT6572 和 MT6580 的原生 ARM32 调试版选用内联 BPF 程序，仍检查实际加载结果。共用源码树使用这一份 Connectivity 补丁即可。
+- Health 事件循环先读取到期事件，再重设定时器。Z1 的 AIDL Health 服务替代旧 Health 服务和 charger 构建项。
+- 音频 HAL 从板载 ALSA 读取 FM 调谐器数据，并使用阻塞式 ALSA 读写。收音机使用系统媒体输出选择器，在耳机继续作为天线时可以切换到内置扬声器。
+- SELinux 补丁给 `storaged` 提供只读 eMMC 遥测访问，并允许编解码器列表服务读取媒体配置属性。
+- TWRP 补丁记录当前 Recovery 与 Android 17 源码的构建适配，包括 FreeType 可见性、Recovery 模块以及 TWRP vendor 构建规则。
 
-收音机的输出键打开 Android 媒体输出选择器，通知也关联到同一个媒体会话。
-保留耳机作为天线时，可以从系统选择器切换到内置扬声器。
+FM 使用原厂 MT6627 DSP 补丁和系数。从原厂 `system.img` 的 `/etc/firmware/mt6627/` 提取 `mt6627_fm_v1_patch.bin` 和 `mt6627_fm_v1_coeff.bin`，放入 `vendor/jiabo/z1-wireless/firmware/mt6627/`。这两个文件是同款 Z1 共用的芯片固件。
 
-```sh
-git -C packages/apps/FMRadio apply ../../../device/jiabo/z1/patches/fmradio-system-output-switcher.patch
-```
+## 后续更新
+
+验证涉及 Android 子仓库的改动后，把对应补丁和 `series` 的更新及时提交并推送到设备树。更新前在记录的基线上检查补丁能按序应用，并保留同一子仓库里已有的补丁顺序。

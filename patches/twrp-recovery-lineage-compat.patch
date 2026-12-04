@@ -1,0 +1,2064 @@
+diff --git a/Android.bp b/Android.bp
+index b15902f..c21c070 100755
+--- a/Android.bp
++++ b/Android.bp
+@@ -118,7 +118,6 @@ cc_library_shared {
+         "libvintf", 
+         "libhidl-gen-utils",
+         "librecovery_utils",
+-        "libc++fs",
+         "libprotobuf-cpp-lite",
+         "ota_metadata_proto_cc",
+         "update_metadata-protos"
+@@ -138,3 +137,116 @@ prebuilt_etc {
+     sub_dir: "init/hw",
+     recovery: true,
+ }
++
++// Platform Android 17 modules consumed by Soong filesystem generation.
++// The dynamic executable that runs after /data mounts.
++cc_binary {
++    name: "recovery-persist",
++
++    defaults: [
++        "recovery_defaults",
++    ],
++
++    srcs: [
++        "recovery-persist.cpp",
++    ],
++
++    shared_libs: [
++        "libbase",
++        "liblog",
++    ],
++
++    static_libs: [
++        "librecovery_utils",
++    ],
++
++    init_rc: [
++        "recovery-persist.rc",
++    ],
++}
++
++// The dynamic executable that runs at init.
++cc_binary {
++    name: "recovery-refresh",
++
++    defaults: [
++        "recovery_defaults",
++    ],
++
++    srcs: [
++        "recovery-refresh.cpp",
++    ],
++
++    shared_libs: [
++        "libbase",
++        "liblog",
++    ],
++
++    static_libs: [
++        "librecovery_utils",
++    ],
++
++    init_rc: [
++        "recovery-refresh.rc",
++    ],
++}
++
++prebuilt_res {
++    name: "recovery-resources-common-mdpi",
++    recovery: true,
++    install_in_root: true,
++    relative_install_path: "images",
++    srcs: [
++        "res-mdpi/images/*.png",
++    ],
++    no_full_install: true,
++}
++
++prebuilt_res {
++    name: "recovery-resources-common-hdpi",
++    recovery: true,
++    install_in_root: true,
++    relative_install_path: "images",
++    srcs: [
++        "res-hdpi/images/*.png",
++    ],
++    no_full_install: true,
++}
++
++prebuilt_res {
++    name: "recovery-resources-common-xhdpi",
++    recovery: true,
++    install_in_root: true,
++    relative_install_path: "images",
++    srcs: [
++        "res-xhdpi/images/*.png",
++    ],
++    no_full_install: true,
++}
++
++prebuilt_res {
++    name: "recovery-resources-common-xxhdpi",
++    recovery: true,
++    install_in_root: true,
++    relative_install_path: "images",
++    srcs: [
++        "res-xxhdpi/images/*.png",
++    ],
++    no_full_install: true,
++}
++
++prebuilt_res {
++    name: "recovery-resources-common-xxxhdpi",
++    recovery: true,
++    install_in_root: true,
++    relative_install_path: "images",
++    srcs: [
++        "res-xxxhdpi/images/*.png",
++    ],
++    no_full_install: true,
++}
++
++filegroup {
++    name: "res-testdata",
++    srcs: ["res-*/images/*_text.png"],
++}
+diff --git a/Android.mk b/Android.mk
+index 78b9430..28f6a82 100755
+--- a/Android.mk
++++ b/Android.mk
+@@ -61,10 +61,8 @@ endif
+ LOCAL_STATIC_LIBRARIES += libavb \
+                           libhealthhalutils \
+                           libhealthshim \
+-                          libinit \
+                           libminadbd_services \
+                           librecovery_utils \
+-                          libsnapshot \
+                           libsnapshot_cow \
+                           libsnapshot_nobinder \
+                           libtwrpinstall \
+@@ -75,7 +73,7 @@ LOCAL_SHARED_LIBRARIES += android.hardware.boot@1.0 \
+                           android.hardware.boot@1.2 \
+                           android.hardware.health@2.0 \
+                           android.hardware.health@2.1 \
+-                          android.hardware.health-V2-ndk \
++                          android.hardware.health-V5-ndk \
+                           android.hardware.health-translate-ndk \
+                           libbinder \
+                           libbinder_ndk \
+@@ -90,12 +88,12 @@ LOCAL_SHARED_LIBRARIES += android.hardware.boot@1.0 \
+                           libutils \
+                           libzstd
+ LOCAL_C_INCLUDES += \
+-    system/core/fs_mgr/libfs_avb/include/ \
+-    system/core/fs_mgr/include_fstab/ \
+-    system/core/fs_mgr/include/ \
+-    system/core/fs_mgr/libdm/include/ \
+-    system/core/fs_mgr/liblp/include/ \
+-    system/core/fs_mgr/ \
++    system/fs/fs_mgr/libfs_avb/include/ \
++    system/fs/fs_mgr/include_fstab/ \
++    system/fs/fs_mgr/include/ \
++    system/fs/fs_mgr/libdm/include/ \
++    system/fs/fs_mgr/liblp/include/ \
++    system/fs/fs_mgr/ \
+     system/gsid/include/ \
+     system/core/init/ \
+     system/extras/ext4_utils/include \
+@@ -106,6 +104,7 @@ ifneq ($(TARGET_RECOVERY_REBOOT_SRC),)
+ endif
+
+ LOCAL_MODULE := recovery
++LOCAL_HEADER_LIBRARIES += libupdate_engine_headers
+
+ RECOVERY_API_VERSION := 3
+ RECOVERY_FSTAB_VERSION := 2
+@@ -123,7 +122,6 @@ LOCAL_C_INCLUDES += \
+     system/libziparchive/include \
+     external/freetype/include \
+     external/boringssl/include \
+-    external/libcxx/include \
+     external/libselinux/include \
+     external/libpng \
+     $(LOCAL_PATH)/gui/include \
+@@ -138,8 +136,11 @@ LOCAL_C_INCLUDES += \
+     $(LOCAL_PATH)/minuitwrp/include \
+     $(LOCAL_PATH)/twinstall/include
+
+-LOCAL_STATIC_LIBRARIES += libguitwrp libvold
+-LOCAL_SHARED_LIBRARIES += libz libc libcutils libstdc++ libtar libblkid libminuitwrp libmtdutils libtwadbbu
++LOCAL_STATIC_LIBRARIES += libguitwrp
++ifneq ($(TW_INCLUDE_CRYPTO),)
++    LOCAL_STATIC_LIBRARIES += libvold
++endif
++LOCAL_SHARED_LIBRARIES += libz libc libcutils libtar libblkid libminuitwrp libmtdutils libtwadbbu
+ LOCAL_SHARED_LIBRARIES += libbootloader_message libcrecovery libtwrpdigest libc++ libaosprecovery libcrypto libbase 
+ LOCAL_SHARED_LIBRARIES += libziparchive libselinux libdl_android.bootstrap
+
+@@ -336,8 +337,7 @@ ifeq ($(TW_INCLUDE_CRYPTO), true)
+     LOCAL_SHARED_LIBRARIES += android.frameworks.stats@1.0 android.hardware.authsecret@1.0 \
+ 	android.security.authorization-ndk_platform \
+         android.hardware.oemlock@1.0 libf2fs_sparseblock \
+-        libandroidicu.recovery \
+-        android.hardware.gatekeeper@1.0 \
++            android.hardware.gatekeeper@1.0 \
+         android.hardware.weaver@1.0 \
+         android.frameworks.stats@1.0 \
+         android.security.maintenance-ndk_platform \
+@@ -392,7 +392,7 @@ endif
+ ifneq ($(TW_CUSTOM_CPU_TEMP_PATH),)
+ 	LOCAL_CFLAGS += -DTW_CUSTOM_CPU_TEMP_PATH=$(TW_CUSTOM_CPU_TEMP_PATH)
+ endif
+-ifneq ($(TW_EXCLUDE_ENCRYPTED_BACKUPS),)
++ifeq ($(TW_EXCLUDE_ENCRYPTED_BACKUPS),)
+     LOCAL_SHARED_LIBRARIES += libopenaes
+ else
+     LOCAL_CFLAGS += -DTW_EXCLUDE_ENCRYPTED_BACKUPS
+@@ -475,11 +475,9 @@ TWRP_REQUIRED_MODULES += \
+     mke2fs.conf \
+     pigz \
+     teamwin \
+-    twrp \
+     fsck.fat \
+     fatlabel \
+     mkfs.fat \
+-    permissive.sh \
+     simg2img_twrp \
+     libbootloader_message \
+     init.recovery.hlthchrg.rc \
+@@ -488,7 +486,6 @@ TWRP_REQUIRED_MODULES += \
+     awk \
+     toybox \
+     toolbox \
+-    mkshrc_twrp \
+     plat_hwservice_contexts \
+     vendor_hwservice_contexts \
+     minadbd \
+@@ -498,14 +495,10 @@ TWRP_REQUIRED_MODULES += \
+     privapp-permissions-twrpapp.xml \
+     adbd_system_api_recovery \
+     libsync.recovery \
+-    libandroidicu.recovery \
+     android.hardware.health@2.1-service \
+     android.hardware.health@2.1-impl.recovery \
+     android.hardware.health@2.1-service.rc \
+     android.hardware.health@2.1.xml \
+-    android.hardware.health@2.0-service \
+-    android.hardware.health@2.0-impl.recovery \
+-    android.hardware.health@2.0-service.rc \
+     libadbd.recovery \
+     libadbd_services.recovery
+
+@@ -542,6 +535,11 @@ TWRP_REQUIRED_MODULES += \
+     libresetprop
+ endif
+
++TWRP_NEEDS_ANDROID_SERVICES := $(filter true,$(AB_OTA_UPDATER) $(PRODUCT_USE_DYNAMIC_PARTITIONS) $(TW_INCLUDE_CRYPTO))
++ifneq ($(TW_USE_LEGACY_BATTERY_SERVICES),true)
++    TWRP_NEEDS_ANDROID_SERVICES := true
++endif
++ifneq ($(TWRP_NEEDS_ANDROID_SERVICES),)
+ TWRP_REQUIRED_MODULES += \
+     hwservicemanager \
+     hwservicemanager.rc \
+@@ -551,6 +549,8 @@ TWRP_REQUIRED_MODULES += \
+     servicemanager \
+     servicemanager.rc
+
++endif
++
+ ifneq ($(TW_INCLUDE_CRYPTO),)
+ TWRP_REQUIRED_MODULES += \
+     vold_prepare_subdirs \
+@@ -581,7 +581,7 @@ endif
+ ifeq ($(BOARD_HAS_NO_REAL_SDCARD),)
+     TWRP_REQUIRED_MODULES += sgdisk
+ endif
+-ifneq ($(TW_EXCLUDE_ENCRYPTED_BACKUPS),)
++ifeq ($(TW_EXCLUDE_ENCRYPTED_BACKUPS),)
+     TWRP_REQUIRED_MODULES += openaes openaes_license
+ endif
+ ifeq ($(TW_INCLUDE_FB2PNG), true)
+@@ -647,39 +647,10 @@ LOCAL_MODULE_TAGS := optional
+ LOCAL_REQUIRED_MODULES := file_contexts.bin
+
+ LOCAL_POST_INSTALL_CMD := \
+-    $(hide) cp -f $(PRODUCT_OUT)/obj/ETC/file_contexts.bin_intermediates/file_contexts.concat.tmp $(TARGET_RECOVERY_ROOT_OUT)/file_contexts
++    $(hide) cp -f $(TARGET_OUT_ETC)/file_contexts.bin $(TARGET_RECOVERY_ROOT_OUT)/file_contexts
+
+ include $(BUILD_PHONY_PACKAGE)
+
+-# recovery-persist (system partition dynamic executable run after /data mounts)
+-# ===============================
+-include $(CLEAR_VARS)
+-LOCAL_SRC_FILES := \
+-    recovery-persist.cpp 
+-LOCAL_MODULE := recovery-persist
+-LOCAL_SHARED_LIBRARIES := liblog libbase 
+-LOCAL_STATIC_LIBRARIES := libotautil librecovery_utils
+-LOCAL_C_INCLUDES += $(LOCAL_PATH)/otautil/include
+-LOCAL_C_INCLUDES += system/core/libstats/include
+-LOCAL_C_INCLUDES += $(LOCAL_PATH)/recovery_utils/include
+-LOCAL_CFLAGS := -Werror
+-LOCAL_INIT_RC := recovery-persist.rc
+-include $(BUILD_EXECUTABLE)
+-
+-# recovery-refresh (system partition dynamic executable run at init)
+-# ===============================
+-include $(CLEAR_VARS)
+-LOCAL_SRC_FILES := \
+-    recovery-refresh.cpp
+-LOCAL_MODULE := recovery-refresh
+-LOCAL_SHARED_LIBRARIES := liblog libbase
+-LOCAL_STATIC_LIBRARIES := libotautil librecovery_utils
+-LOCAL_C_INCLUDES += $(LOCAL_PATH)/otautil/include
+-LOCAL_C_INCLUDES += $(LOCAL_PATH)/recovery_utils/include
+-LOCAL_CFLAGS := -Werror
+-LOCAL_INIT_RC := recovery-refresh.rc
+-include $(BUILD_EXECUTABLE)
+-
+ # libmounts (static library)
+ # ===============================
+ include $(CLEAR_VARS)
+@@ -744,7 +715,7 @@ include $(commands_TWRP_local_path)/injecttwrp/Android.mk \
+     $(commands_TWRP_local_path)/twrpDigest/Android.mk \
+     $(commands_TWRP_local_path)/attr/Android.mk
+
+-ifneq ($(TW_OZIP_DECRYPT_KEY),)
++ifneq ($(filter-out 0,$(TW_OZIP_DECRYPT_KEY)),)
+     TWRP_REQUIRED_MODULES += ozip_decrypt
+     include $(commands_TWRP_local_path)/ozip_decrypt/Android.mk
+ endif
+diff --git a/adbbu/Android.mk b/adbbu/Android.mk
+index c05f265..3ab71e6 100755
+--- a/adbbu/Android.mk
++++ b/adbbu/Android.mk
+@@ -13,7 +13,7 @@ LOCAL_SRC_FILES = \
+         libtwadbbu.cpp \
+         twrpback.cpp
+
+-LOCAL_SHARED_LIBRARIES += libz libc libstdc++ libtwrpdigest
++LOCAL_SHARED_LIBRARIES += libz libc libtwrpdigest
+
+ ifeq ($(shell test $(PLATFORM_SDK_VERSION) -lt 23; echo $$?),0)
+     LOCAL_SHARED_LIBRARIES += libstlport
+@@ -28,7 +28,7 @@ include $(CLEAR_VARS)
+ LOCAL_SRC_FILES:= \
+         adbbumain.cpp
+
+-LOCAL_SHARED_LIBRARIES += libstdc++ libz libtwadbbu
++LOCAL_SHARED_LIBRARIES += libz libtwadbbu
+
+ ifeq ($(shell test $(PLATFORM_SDK_VERSION) -lt 23; echo $$?),0)
+     LOCAL_C_INCLUDES += external/stlport/stlport
+diff --git a/adbbu/libtwadbbu.cpp b/adbbu/libtwadbbu.cpp
+index 39803b0..cbe9bcc 100644
+--- a/adbbu/libtwadbbu.cpp
++++ b/adbbu/libtwadbbu.cpp
+@@ -40,7 +40,7 @@ bool twadbbu::Check_ADB_Backup_File(std::string fname) {
+ 	struct AdbBackupStreamHeader adbbuhdr;
+ 	uint32_t crc, adbbuhdrcrc;
+ 	unsigned char buf[MAX_ADB_READ];
+-	int bytes;
++	ssize_t bytes;
+
+ 	int fd = open(fname.c_str(), O_RDONLY);
+ 	if (fd < 0) {
+@@ -50,6 +50,10 @@ bool twadbbu::Check_ADB_Backup_File(std::string fname) {
+ 	}
+ 	bytes = read(fd, &buf, sizeof(buf));
+ 	close(fd);
++	if (bytes < static_cast<ssize_t>(sizeof(adbbuhdr))) {
++		printf("ADB backup header is truncated: %s\n", fname.c_str());
++		return false;
++	}
+
+ 	if (memcpy(&adbbuhdr, buf, sizeof(adbbuhdr)) == NULL) {
+ 		printf("Unable to memcpy: %s (%s).\n", fname.c_str(), strerror(errno));
+diff --git a/adbbu/twrpback.cpp b/adbbu/twrpback.cpp
+index b3de76d..cd27993 100644
+--- a/adbbu/twrpback.cpp
++++ b/adbbu/twrpback.cpp
+@@ -510,7 +510,7 @@ bool twrpback::restore(void) {
+ 	uint64_t md5fnsize = 0, fileBytes = 0;
+ 	bool read_from_adb;
+ 	bool md5sumdata;
+-	bool compressed, tweofrcvd, extraData;
++	bool tweofrcvd;
+
+ 	read_from_adb = true;
+
+@@ -682,7 +682,6 @@ bool twrpback::restore(void) {
+ 					fileBytes = 0;
+ 					read_from_adb = true;
+ 					dataChunkBytes = 0;
+-					extraData = false;
+
+ 					digest.init();
+ 					adblogwrite("Restoring TWIMG\n");
+@@ -728,7 +727,6 @@ bool twrpback::restore(void) {
+ 					md5sumdata = false;
+ 					read_from_adb = true;
+ 					dataChunkBytes = 0;
+-					extraData = false;
+
+ 					digest.init();
+ 					adblogwrite("Restoring TWFN\n");
+@@ -764,7 +762,6 @@ bool twrpback::restore(void) {
+ 					adblogwrite("Opened restore tar\n");
+ 					#endif
+
+-					compressed = twfilehdr.compressed == 1 ? true: false;
+ 					adblogwrite("opening TW_ADB_RESTORE\n");
+ 					adb_write_fd = open(TW_ADB_RESTORE, O_WRONLY);
+ 				}
+diff --git a/bmlutils/bmlutils.c b/bmlutils/bmlutils.c
+index 382c0a5..dcc8810 100755
+--- a/bmlutils/bmlutils.c
++++ b/bmlutils/bmlutils.c
+@@ -27,7 +27,7 @@
+ static int restore_internal(const char* bml, const char* filename)
+ {
+     char buf[4096];
+-    int dstfd, srcfd, bytes_read, total_read = 0;
++    int dstfd, srcfd, bytes_read;
+     if (filename == NULL)
+         srcfd = 0;
+     else {
+@@ -41,7 +41,7 @@ static int restore_internal(const char* bml, const char* filename)
+     if (ioctl(dstfd, BML_UNLOCK_ALL, 0))
+         return 4;
+     do {
+-        total_read += bytes_read = read(srcfd, buf, 4096);
++        bytes_read = read(srcfd, buf, 4096);
+         if (!bytes_read)
+             break;
+         if (bytes_read < 4096)
+diff --git a/bootloader_message/Android.bp b/bootloader_message/Android.bp
+index 7622677..4d7dbae 100644
+--- a/bootloader_message/Android.bp
++++ b/bootloader_message/Android.bp
+@@ -29,7 +29,14 @@ cc_defaults {
+     cflags: [
+         "-Wall",
+         "-Werror",
+-    ],
++    ] + select(soong_config_variable("lineage_recovery", "bootloader_message_offset"), {
++        any @ flag_val: ["-DBOARD_RECOVERY_BLDRMSG_OFFSET=" + flag_val],
++        default: ["-DBOARD_RECOVERY_BLDRMSG_OFFSET=0"],
++    }),
++    export_cflags: select(soong_config_variable("lineage_recovery", "bootloader_message_offset"), {
++        any @ flag_val: ["-DBOARD_RECOVERY_BLDRMSG_OFFSET=" + flag_val],
++        default: ["-DBOARD_RECOVERY_BLDRMSG_OFFSET=0"],
++    }),
+     shared_libs: [
+         "libbase",
+     ],
+@@ -39,6 +46,17 @@ cc_defaults {
+     export_include_dirs: ["include"],
+ }
+
++cc_binary {
++    name: "misctrl",
++    shared_libs: [
++        "libbase",
++        "libbootloader_message",
++        "liblog",
++    ],
++    init_rc: ["misctrl.rc"],
++    srcs: ["misctrl_main.cpp"],
++}
++
+ cc_library {
+     name: "libbootloader_message",
+     defaults: [
+@@ -47,6 +65,7 @@ cc_library {
+     recovery_available: true,
+     vendor_available: true,
+     host_supported: true,
++    ramdisk_available: true,
+
+     target: {
+         host: {
+diff --git a/bootloader_message/bootloader_message.cpp b/bootloader_message/bootloader_message.cpp
+old mode 100755
+new mode 100644
+index 1ea56cd..1836e64
+--- a/bootloader_message/bootloader_message.cpp
++++ b/bootloader_message/bootloader_message.cpp
+@@ -26,6 +26,8 @@
+ #include <vector>
+
+ #include <android-base/file.h>
++#include <android-base/hex.h>
++#include <android-base/logging.h>
+ #include <android-base/properties.h>
+ #include <android-base/stringprintf.h>
+ #include <android-base/unique_fd.h>
+@@ -38,7 +40,7 @@
+ using android::fs_mgr::Fstab;
+ using android::fs_mgr::ReadDefaultFstab;
+
+-static std::optional<std::string> g_misc_device_for_test;
++[[clang::no_destroy]] static std::optional<std::string> g_misc_device_for_test;
+
+ // Exposed for test purpose.
+ void SetMiscBlockDeviceForTest(std::string_view misc_device) {
+@@ -174,6 +176,12 @@ bool write_bootloader_message(const bootloader_message& boot, std::string* err)
+
+ bool clear_bootloader_message(std::string* err) {
+   bootloader_message boot = {};
++  LOG(INFO) << "Clearing BCB";
++  if (BOOTLOADER_MESSAGE_OFFSET_IN_MISC < sizeof(bootloader_message)) {
++    std::string misc_blk_device = get_misc_blk_device(err);
++    if (misc_blk_device.empty()) return false;
++    return write_misc_partition(&boot, sizeof(boot), misc_blk_device, 0 /* offset */, err);
++  }
+   return write_bootloader_message(boot, err);
+ }
+
+@@ -193,11 +201,12 @@ bool write_bootloader_message_to(const std::vector<std::string>& options,
+ }
+
+ bool update_bootloader_message(const std::vector<std::string>& options, std::string* err) {
+-  bootloader_message boot;
++  bootloader_message boot{};
+   if (!read_bootloader_message(&boot, err)) {
+     return false;
+   }
+   update_bootloader_message_in_struct(&boot, options);
++  LOG(INFO) << "Writing BCB " << boot.command << " " << boot.recovery;
+
+   return write_bootloader_message(boot, err);
+ }
+@@ -223,7 +232,7 @@ bool update_bootloader_message_in_struct(bootloader_message* boot,
+ }
+
+ bool write_reboot_bootloader(std::string* err) {
+-  bootloader_message boot;
++  bootloader_message boot{};
+   if (!read_bootloader_message(&boot, err)) {
+     return false;
+   }
+@@ -232,6 +241,7 @@ bool write_reboot_bootloader(std::string* err) {
+     return false;
+   }
+   strlcpy(boot.command, "bootonce-bootloader", sizeof(boot.command));
++  LOG(INFO) << "Writing BCB cmd: " << boot.command << " args: " << boot.recovery;
+   return write_bootloader_message(boot, err);
+ }
+
+@@ -314,6 +324,43 @@ bool WriteMiscMemtagMessage(const misc_memtag_message& message, std::string* err
+                                        offsetof(misc_system_space_layout, memtag_message), err);
+ }
+
++bool ReadMiscKcmdlineMessage(misc_kcmdline_message* message, std::string* err) {
++  return ReadMiscPartitionSystemSpace(message, sizeof(*message),
++                                      offsetof(misc_system_space_layout, kcmdline_message), err);
++}
++
++bool WriteMiscKcmdlineMessage(const misc_kcmdline_message& message, std::string* err) {
++  return WriteMiscPartitionSystemSpace(&message, sizeof(message),
++                                       offsetof(misc_system_space_layout, kcmdline_message), err);
++}
++
++bool ReadMiscControlMessage(misc_control_message* message, std::string* err) {
++  return ReadMiscPartitionSystemSpace(message, sizeof(*message),
++                                      offsetof(misc_system_space_layout, control_message), err);
++}
++
++bool WriteMiscControlMessage(const misc_control_message& message, std::string* err) {
++  return WriteMiscPartitionSystemSpace(&message, sizeof(message),
++                                       offsetof(misc_system_space_layout, control_message), err);
++}
++
++bool CheckReservedSystemSpaceEmpty(bool* empty, std::string* err) {
++  constexpr size_t kReservedSize = SYSTEM_SPACE_SIZE_IN_MISC - sizeof(misc_system_space_layout);
++
++  uint8_t space[kReservedSize];
++  if (!ReadMiscPartitionSystemSpace(&space, kReservedSize, sizeof(misc_system_space_layout), err)) {
++    return false;
++  }
++
++  *empty = space[0] == 0 && 0 == memcmp(space, space + 1, kReservedSize - 1);
++
++  if (!*empty) {
++    *err = android::base::HexString(space, kReservedSize);
++  }
++
++  return true;
++}
++
+ extern "C" bool write_reboot_bootloader(void) {
+   std::string err;
+   return write_reboot_bootloader(&err);
+diff --git a/bootloader_message/include/bootloader_message/bootloader_message.h b/bootloader_message/include/bootloader_message/bootloader_message.h
+index 8d0c132..d625e4a 100644
+--- a/bootloader_message/include/bootloader_message/bootloader_message.h
++++ b/bootloader_message/include/bootloader_message/bootloader_message.h
+@@ -17,118 +17,7 @@
+ #ifndef _BOOTLOADER_MESSAGE_H
+ #define _BOOTLOADER_MESSAGE_H
+
+-#include <assert.h>
+-#include <stddef.h>
+-#include <stdint.h>
+-
+-// Spaces used by misc partition are as below:
+-// 0   - 2K     For bootloader_message
+-// 2K  - 16K    Used by Vendor's bootloader (the 2K - 4K range may be optionally used
+-//              as bootloader_message_ab struct)
+-// 16K - 32K    Used by uncrypt and recovery to store wipe_package for A/B devices
+-// 32K - 64K    System space, used for miscellanious AOSP features. See below.
+-// Note that these offsets are admitted by bootloader,recovery and uncrypt, so they
+-// are not configurable without changing all of them.
+-constexpr size_t BOOTLOADER_MESSAGE_OFFSET_IN_MISC = 0;
+-constexpr size_t VENDOR_SPACE_OFFSET_IN_MISC = 2 * 1024;
+-constexpr size_t WIPE_PACKAGE_OFFSET_IN_MISC = 16 * 1024;
+-constexpr size_t SYSTEM_SPACE_OFFSET_IN_MISC = 32 * 1024;
+-constexpr size_t SYSTEM_SPACE_SIZE_IN_MISC = 32 * 1024;
+-
+-/* Bootloader Message (2-KiB)
+- *
+- * This structure describes the content of a block in flash
+- * that is used for recovery and the bootloader to talk to
+- * each other.
+- *
+- * The command field is updated by linux when it wants to
+- * reboot into recovery or to update radio or bootloader firmware.
+- * It is also updated by the bootloader when firmware update
+- * is complete (to boot into recovery for any final cleanup)
+- *
+- * The status field was used by the bootloader after the completion
+- * of an "update-radio" or "update-hboot" command, which has been
+- * deprecated since Froyo.
+- *
+- * The recovery field is only written by linux and used
+- * for the system to send a message to recovery or the
+- * other way around.
+- *
+- * The stage field is written by packages which restart themselves
+- * multiple times, so that the UI can reflect which invocation of the
+- * package it is.  If the value is of the format "#/#" (eg, "1/3"),
+- * the UI will add a simple indicator of that status.
+- *
+- * We used to have slot_suffix field for A/B boot control metadata in
+- * this struct, which gets unintentionally cleared by recovery or
+- * uncrypt. Move it into struct bootloader_message_ab to avoid the
+- * issue.
+- */
+-struct bootloader_message {
+-    char command[32];
+-    char status[32];
+-    char recovery[768];
+-
+-    // The 'recovery' field used to be 1024 bytes.  It has only ever
+-    // been used to store the recovery command line, so 768 bytes
+-    // should be plenty.  We carve off the last 256 bytes to store the
+-    // stage string (for multistage packages) and possible future
+-    // expansion.
+-    char stage[32];
+-
+-    // The 'reserved' field used to be 224 bytes when it was initially
+-    // carved off from the 1024-byte recovery field. Bump it up to
+-    // 1184-byte so that the entire bootloader_message struct rounds up
+-    // to 2048-byte.
+-    char reserved[1184];
+-};
+-
+-// Holds Virtual A/B merge status information. Current version is 1. New fields
+-// must be added to the end.
+-struct misc_virtual_ab_message {
+-  uint8_t version;
+-  uint32_t magic;
+-  uint8_t merge_status;  // IBootControl 1.1, MergeStatus enum.
+-  uint8_t source_slot;   // Slot number when merge_status was written.
+-  uint8_t reserved[57];
+-} __attribute__((packed));
+-
+-struct misc_memtag_message {
+-  uint8_t version;
+-  uint32_t magic; // magic string for treble compat
+-  uint32_t memtag_mode;
+-  uint8_t reserved[55];
+-} __attribute__((packed));
+-
+-#define MISC_VIRTUAL_AB_MESSAGE_VERSION 2
+-#define MISC_VIRTUAL_AB_MAGIC_HEADER 0x56740AB0
+-
+-#define MISC_MEMTAG_MESSAGE_VERSION 1
+-#define MISC_MEMTAG_MAGIC_HEADER 0x5afefe5a
+-#define MISC_MEMTAG_MODE_MEMTAG 0x1
+-#define MISC_MEMTAG_MODE_MEMTAG_ONCE 0x2
+-#define MISC_MEMTAG_MODE_MEMTAG_KERNEL 0x4
+-#define MISC_MEMTAG_MODE_MEMTAG_KERNEL_ONCE 0x8
+-#define MISC_MEMTAG_MODE_MEMTAG_OFF 0x10
+-// This is set when the state was overridden forcibly. This does not need to be
+-// interpreted by the bootloader but is only for bookkeeping purposes so
+-// userspace knows what to do when the override is undone.
+-// See system/extras/mtectrl in AOSP for more information.
+-#define MISC_MEMTAG_MODE_FORCED 0x20
+-
+-#if (__STDC_VERSION__ >= 201112L) || defined(__cplusplus)
+-static_assert(sizeof(struct misc_virtual_ab_message) == 64,
+-              "struct misc_virtual_ab_message has wrong size");
+-static_assert(sizeof(struct misc_memtag_message) == 64,
+-              "struct misc_memtag_message has wrong size");
+-#endif
+-
+-// This struct is not meant to be used directly, rather, it is to make
+-// computation of offsets easier. New fields must be added to the end.
+-struct misc_system_space_layout {
+-  misc_virtual_ab_message virtual_ab_message;
+-  misc_memtag_message memtag_message;
+-} __attribute__((packed));
++#include "bootloader_message_core.h"
+
+ #ifdef __cplusplus
+
+@@ -198,6 +87,18 @@ bool WriteMiscVirtualAbMessage(const misc_virtual_ab_message& message, std::stri
+ // Read or write the memtag message from system space in /misc.
+ bool ReadMiscMemtagMessage(misc_memtag_message* message, std::string* err);
+ bool WriteMiscMemtagMessage(const misc_memtag_message& message, std::string* err);
++
++// Read or write the kcmdline message from system space in /misc.
++bool ReadMiscKcmdlineMessage(misc_kcmdline_message* message, std::string* err);
++bool WriteMiscKcmdlineMessage(const misc_kcmdline_message& message, std::string* err);
++
++// Read or write the kcmdline message from system space in /misc.
++bool ReadMiscControlMessage(misc_control_message* message, std::string* err);
++bool WriteMiscControlMessage(const misc_control_message& message, std::string* err);
++
++// Check reserved system space.
++bool CheckReservedSystemSpaceEmpty(bool* empty, std::string* err);
++
+ #else
+
+ #include <stdbool.h>
+diff --git a/bootloader_message/include/bootloader_message/bootloader_message_core.h b/bootloader_message/include/bootloader_message/bootloader_message_core.h
+new file mode 100644
+index 0000000..6fa79f7
+--- /dev/null
++++ b/bootloader_message/include/bootloader_message/bootloader_message_core.h
+@@ -0,0 +1,182 @@
++/*
++ * Copyright (C) 2025 The Android Open Source Project
++ *
++ * Redistribution and use in source and binary forms, with or without
++ * modification, are permitted provided that the following conditions are met:
++ *
++ * 1. Redistributions of source code must retain the above copyright notice,
++ * this list of conditions and the following disclaimer.
++ *
++ * 2. Redistributions in binary form must reproduce the above copyright notice,
++ *    this list of conditions and the following disclaimer in the documentation
++ *    and/or other materials provided with the distribution.
++ *
++ * 3. Neither the name of the copyright holder nor the names of its contributors
++ *    may be used to endorse or promote products derived from this software
++ * without specific prior written permission.
++ *
++ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
++ * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
++ * POSSIBILITY OF SUCH DAMAGE.
++ */
++
++#ifndef _BOOTLOADER_MESSAGE_CORE_H
++#define _BOOTLOADER_MESSAGE_CORE_H
++
++#include <assert.h>
++#include <stddef.h>
++#include <stdint.h>
++
++// Spaces used by misc partition are as below:
++// 0   - 2K     For bootloader_message
++// 2K  - 16K    Used by Vendor's bootloader (the 2K - 4K range may be optionally used
++//              as bootloader_message_ab struct)
++// 16K - 32K    Used by uncrypt and recovery to store wipe_package for A/B devices
++// 32K - 64K    System space, used for miscellanious AOSP features. See below.
++// Note that these offsets are admitted by bootloader,recovery and uncrypt, so they
++// are not configurable without changing all of them.
++constexpr size_t BOOTLOADER_MESSAGE_OFFSET_IN_MISC = BOARD_RECOVERY_BLDRMSG_OFFSET;
++constexpr size_t VENDOR_SPACE_OFFSET_IN_MISC = 2 * 1024 + BOARD_RECOVERY_BLDRMSG_OFFSET;
++constexpr size_t WIPE_PACKAGE_OFFSET_IN_MISC = 16 * 1024 + BOARD_RECOVERY_BLDRMSG_OFFSET;
++constexpr size_t SYSTEM_SPACE_OFFSET_IN_MISC = 32 * 1024 + BOARD_RECOVERY_BLDRMSG_OFFSET;
++constexpr size_t SYSTEM_SPACE_SIZE_IN_MISC = 32 * 1024 + BOARD_RECOVERY_BLDRMSG_OFFSET;
++
++/* Bootloader Message (2-KiB)
++ *
++ * This structure describes the content of a block in flash
++ * that is used for recovery and the bootloader to talk to
++ * each other.
++ *
++ * The command field is updated by linux when it wants to
++ * reboot into recovery or to update radio or bootloader firmware.
++ * It is also updated by the bootloader when firmware update
++ * is complete (to boot into recovery for any final cleanup)
++ *
++ * The status field was used by the bootloader after the completion
++ * of an "update-radio" or "update-hboot" command, which has been
++ * deprecated since Froyo.
++ *
++ * The recovery field is only written by linux and used
++ * for the system to send a message to recovery or the
++ * other way around.
++ *
++ * The stage field is written by packages which restart themselves
++ * multiple times, so that the UI can reflect which invocation of the
++ * package it is.  If the value is of the format "#/#" (eg, "1/3"),
++ * the UI will add a simple indicator of that status.
++ *
++ * We used to have slot_suffix field for A/B boot control metadata in
++ * this struct, which gets unintentionally cleared by recovery or
++ * uncrypt. Move it into struct bootloader_message_ab to avoid the
++ * issue.
++ */
++struct bootloader_message {
++  char command[32];
++  char status[32];
++  char recovery[768];
++
++  // The 'recovery' field used to be 1024 bytes.  It has only ever
++  // been used to store the recovery command line, so 768 bytes
++  // should be plenty.  We carve off the last 256 bytes to store the
++  // stage string (for multistage packages) and possible future
++  // expansion.
++  char stage[32];
++
++  // The 'reserved' field used to be 224 bytes when it was initially
++  // carved off from the 1024-byte recovery field. Bump it up to
++  // 1184-byte so that the entire bootloader_message struct rounds up
++  // to 2048-byte.
++  char reserved[1184];
++};
++
++// Holds Virtual A/B merge status information. Current version is 1. New fields
++// must be added to the end.
++struct misc_virtual_ab_message {
++  uint8_t version;
++  uint32_t magic;
++  uint8_t merge_status;  // IBootControl 1.1, MergeStatus enum.
++  uint8_t source_slot;   // Slot number when merge_status was written.
++  uint8_t reserved[57];
++} __attribute__((packed));
++
++struct misc_memtag_message {
++  uint8_t version;
++  uint32_t magic;  // magic string for treble compat
++  uint32_t memtag_mode;
++  uint8_t reserved[55];
++} __attribute__((packed));
++
++struct misc_kcmdline_message {
++  uint8_t version;
++  uint32_t magic;
++  uint64_t kcmdline_flags;
++  uint8_t reserved[51];
++} __attribute__((packed));
++
++// holds generic platform info, managed by misctrl
++struct misc_control_message {
++  uint8_t version;
++  uint32_t magic;
++  uint64_t misctrl_flags;
++  uint8_t reserved[51];
++} __attribute__((packed));
++
++#define MISC_VIRTUAL_AB_MESSAGE_VERSION 2
++#define MISC_VIRTUAL_AB_MAGIC_HEADER 0x56740AB0
++
++#define MISC_MEMTAG_MESSAGE_VERSION 1
++#define MISC_MEMTAG_MAGIC_HEADER 0x5afefe5a
++#define MISC_MEMTAG_MODE_MEMTAG 0x1
++#define MISC_MEMTAG_MODE_MEMTAG_ONCE 0x2
++#define MISC_MEMTAG_MODE_MEMTAG_KERNEL 0x4
++#define MISC_MEMTAG_MODE_MEMTAG_KERNEL_ONCE 0x8
++#define MISC_MEMTAG_MODE_MEMTAG_OFF 0x10
++// This is set when the state was overridden forcibly. This does not need to be
++// interpreted by the bootloader but is only for bookkeeping purposes so
++// userspace knows what to do when the override is undone.
++// See system/extras/mtectrl in AOSP for more information.
++#define MISC_MEMTAG_MODE_FORCED 0x20
++
++#define MISC_KCMDLINE_MESSAGE_VERSION 1
++#define MISC_KCMDLINE_MAGIC_HEADER 0x6ab5110c
++#define MISC_KCMDLINE_BINDER_FORCE_RUST 0x1
++#define MISC_KCMDLINE_BINDER_FORCE_C 0x2
++
++#define MISC_CONTROL_MESSAGE_VERSION 1
++#define MISC_CONTROL_MAGIC_HEADER 0x736d6f72
++#define MISC_CONTROL_16KB_BEFORE 0x1
++
++#if (__STDC_VERSION__ >= 201112L) || defined(__cplusplus)
++static_assert(sizeof(struct misc_virtual_ab_message) == 64,
++              "struct misc_virtual_ab_message has wrong size");
++static_assert(sizeof(struct misc_memtag_message) == 64,
++              "struct misc_memtag_message has wrong size");
++static_assert(sizeof(struct misc_kcmdline_message) == 64,
++              "struct misc_kcmdline_message has wrong size");
++static_assert(sizeof(struct misc_control_message) == 64,
++              "struct misc_control_message has wrong size");
++#endif
++
++// This struct is not meant to be used directly, rather, it is to make
++// computation of offsets easier. New fields must be added to the end.
++struct misc_system_space_layout {
++  misc_virtual_ab_message virtual_ab_message;
++  misc_memtag_message memtag_message;
++  misc_kcmdline_message kcmdline_message;
++  misc_control_message control_message;
++} __attribute__((packed));
++
++#if (__STDC_VERSION__ >= 201112L) || defined(__cplusplus)
++static_assert(sizeof(struct misc_system_space_layout) % 64 == 0,
++              "prefer to extend by 64 byte chunks, for consistency");
++#endif
++
++#endif  // _BOOTLOADER_MESSAGE_CORE_H
+diff --git a/bootloader_message/misctrl.rc b/bootloader_message/misctrl.rc
+new file mode 100644
+index 0000000..5293bf2
+--- /dev/null
++++ b/bootloader_message/misctrl.rc
+@@ -0,0 +1,4 @@
++service misctrl /system/bin/misctrl
++    user root # for misc partition access
++    class core
++    oneshot
+diff --git a/bootloader_message/misctrl_main.cpp b/bootloader_message/misctrl_main.cpp
+new file mode 100644
+index 0000000..653b62d
+--- /dev/null
++++ b/bootloader_message/misctrl_main.cpp
+@@ -0,0 +1,91 @@
++/*
++ * Copyright (C) 2024 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++#include <android-base/logging.h>
++#include <android-base/properties.h>
++#include <bootloader_message/bootloader_message.h>
++#include <log/log.h>
++
++#include <string>
++
++#include <cstdio>
++
++static int check_control_message() {
++  misc_control_message m;
++  std::string err;
++  if (!ReadMiscControlMessage(&m, &err)) {
++    LOG(ERROR) << "Could not read misctrl message: " << err.c_str();
++    return 1;
++  }
++
++  if (m.magic != MISC_CONTROL_MAGIC_HEADER || m.version != MISC_CONTROL_MESSAGE_VERSION) {
++    LOG(WARNING) << "misctrl message invalid, resetting it";
++    m = { .version = MISC_CONTROL_MESSAGE_VERSION,
++          .magic = MISC_CONTROL_MAGIC_HEADER,
++          .misctrl_flags = 0 };
++  }
++
++  int res = 0;
++
++  const size_t ps = getpagesize();
++
++  if (ps != 4096 && ps != 16384) {
++    LOG(ERROR) << "Unrecognized page size: " << ps;
++    res = 1;
++  }
++
++  if (ps == 16384) {
++    m.misctrl_flags |= MISC_CONTROL_16KB_BEFORE;
++  }
++
++  bool before_16kb = m.misctrl_flags & MISC_CONTROL_16KB_BEFORE;
++  res |= android::base::SetProperty("ro.misctrl.16kb_before", before_16kb ? "1" : "0");
++
++  if (!WriteMiscControlMessage(m, &err)) {
++    LOG(ERROR) << "Could not write misctrl message: " << err.c_str();
++    res |= 1;
++  }
++
++  return res;
++}
++
++static int check_reserved_space() {
++  bool empty;
++  std::string err;
++  bool success = CheckReservedSystemSpaceEmpty(&empty, &err);
++  if (!success) {
++    LOG(ERROR) << "Could not read reserved space: " << err.c_str();
++    return 1;
++  }
++  LOG(INFO) << "System reserved space empty? " << empty;
++
++  if (!err.empty()) {
++    LOG(ERROR) << "Reserved misc space being used: " << err;
++  }
++
++  return empty ? 0 : 1;
++}
++
++int main(int argc, char** argv) {
++  {
++    using namespace android::base;
++    (void)argc;
++    InitLogging(argv, TeeLogger(LogdLogger(), &StderrLogger));
++  }
++  int err = 0;
++  err |= check_control_message();
++  err |= check_reserved_space();
++  return err;
++}
+diff --git a/crypto/scrypt/sources.bp b/crypto/scrypt/sources.bp
+index d21344f..2e9763b 100644
+--- a/crypto/scrypt/sources.bp
++++ b/crypto/scrypt/sources.bp
+@@ -45,14 +45,8 @@ cc_defaults {
+
+     arch: {
+         arm: {
+-            neon: {
+-                srcs: [
+-                    "lib/crypto/crypto_scrypt-neon.c",
+-                ],
+-                exclude_srcs: [
+-                    "lib/crypto/crypto_scrypt-ref.c",
+-                ],
+-            },
++            srcs: ["lib/crypto/crypto_scrypt-neon.c"],
++            exclude_srcs: ["lib/crypto/crypto_scrypt-ref.c"],
+         },
+         arm64: {
+             srcs: [
+diff --git a/etc/Android.mk b/etc/Android.mk
+index 8bd900d..34db281 100755
+--- a/etc/Android.mk
++++ b/etc/Android.mk
+@@ -19,7 +19,7 @@ ifneq ($(TW_EXCLUDE_DEFAULT_USB_INIT), true)
+ include $(CLEAR_VARS)
+ LOCAL_MODULE := init.recovery.usb.rc
+ LOCAL_MODULE_TAGS := optional
+-LOCAL_MODULE_CLASS := EXECUTABLES
++LOCAL_MODULE_CLASS := ETC
+
+ # Cannot send to TARGET_RECOVERY_ROOT_OUT since build system wipes init*.rc
+ # during ramdisk creation and only allows init.recovery.*.rc files to be copied
+@@ -34,7 +34,7 @@ endif
+ include $(CLEAR_VARS)
+ LOCAL_MODULE := init.recovery.service.rc
+ LOCAL_MODULE_TAGS := optional
+-LOCAL_MODULE_CLASS := EXECUTABLES
++LOCAL_MODULE_CLASS := ETC
+ LOCAL_MODULE_PATH := $(TARGET_ROOT_OUT)
+
+ LOCAL_SRC_FILES := init.recovery.service22.rc
+@@ -43,7 +43,7 @@ include $(BUILD_PREBUILT)
+ include $(CLEAR_VARS)
+ LOCAL_MODULE := init.recovery.hlthchrg.rc
+ LOCAL_MODULE_TAGS := optional
+-LOCAL_MODULE_CLASS := EXECUTABLES
++LOCAL_MODULE_CLASS := ETC
+ LOCAL_MODULE_PATH := $(TARGET_ROOT_OUT)
+
+ LOCAL_SRC_FILES := init.recovery.hlthchrg26.rc
+@@ -52,7 +52,7 @@ include $(BUILD_PREBUILT)
+ include $(CLEAR_VARS)
+ LOCAL_MODULE := init.recovery.ldconfig.rc
+ LOCAL_MODULE_TAGS := optional
+-LOCAL_MODULE_CLASS := EXECUTABLES
++LOCAL_MODULE_CLASS := ETC
+ LOCAL_MODULE_PATH := $(TARGET_ROOT_OUT)
+
+ LOCAL_SRC_FILES := init.recovery.ldconfig.rc
+@@ -61,7 +61,7 @@ include $(BUILD_PREBUILT)
+ include $(CLEAR_VARS)
+ LOCAL_MODULE := nano.rc
+ LOCAL_MODULE_TAGS := optional
+-LOCAL_MODULE_CLASS := EXECUTABLES
++LOCAL_MODULE_CLASS := ETC
+ LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/etc/init
+
+ LOCAL_SRC_FILES := init/$(LOCAL_MODULE)
+@@ -71,7 +71,7 @@ ifneq ($(filter $(AB_OTA_UPDATER) $(PRODUCT_USE_DYNAMIC_PARTITIONS) $(TW_INCLUDE
+ 	include $(CLEAR_VARS)
+ 	LOCAL_MODULE := hwservicemanager.rc
+ 	LOCAL_MODULE_TAGS := optional
+-	LOCAL_MODULE_CLASS := EXECUTABLES
++	LOCAL_MODULE_CLASS := ETC
+ 	LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/etc/init
+
+ 	LOCAL_SRC_FILES := init/$(LOCAL_MODULE)
+@@ -80,7 +80,7 @@ ifneq ($(filter $(AB_OTA_UPDATER) $(PRODUCT_USE_DYNAMIC_PARTITIONS) $(TW_INCLUDE
+ 	include $(CLEAR_VARS)
+ 	LOCAL_MODULE := vndservicemanager.rc
+ 	LOCAL_MODULE_TAGS := optional
+-	LOCAL_MODULE_CLASS := EXECUTABLES
++	LOCAL_MODULE_CLASS := ETC
+ 	LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/etc/init
+
+ 	LOCAL_SRC_FILES := init/$(LOCAL_MODULE)
+@@ -89,7 +89,7 @@ ifneq ($(filter $(AB_OTA_UPDATER) $(PRODUCT_USE_DYNAMIC_PARTITIONS) $(TW_INCLUDE
+         include $(CLEAR_VARS)
+         LOCAL_MODULE := servicemanager.rc
+         LOCAL_MODULE_TAGS := optional
+-        LOCAL_MODULE_CLASS := EXECUTABLES
++        LOCAL_MODULE_CLASS := ETC
+         LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/etc/init
+
+         LOCAL_SRC_FILES := init/$(LOCAL_MODULE)
+@@ -98,7 +98,7 @@ ifneq ($(filter $(AB_OTA_UPDATER) $(PRODUCT_USE_DYNAMIC_PARTITIONS) $(TW_INCLUDE
+ 	include $(CLEAR_VARS)
+ 	LOCAL_MODULE := keystore2.rc
+ 	LOCAL_MODULE_TAGS := optional
+-	LOCAL_MODULE_CLASS := EXECUTABLES
++	LOCAL_MODULE_CLASS := ETC
+ 	LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/etc/init
+
+ 	LOCAL_SRC_FILES := init/$(LOCAL_MODULE)
+@@ -107,7 +107,7 @@ ifneq ($(filter $(AB_OTA_UPDATER) $(PRODUCT_USE_DYNAMIC_PARTITIONS) $(TW_INCLUDE
+ 	include $(CLEAR_VARS)
+ 	LOCAL_MODULE := android.system.keystore2-service.xml
+ 	LOCAL_MODULE_TAGS := optional
+-	LOCAL_MODULE_CLASS := EXECUTABLES
++	LOCAL_MODULE_CLASS := ETC
+ 	LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/etc/vintf/manifest
+ 	LOCAL_SRC_FILES := init/$(LOCAL_MODULE)
+ 	include $(BUILD_PREBUILT)
+@@ -117,7 +117,7 @@ ifeq ($(AB_OTA_UPDATER),true)
+ 	include $(CLEAR_VARS)
+ 	LOCAL_MODULE := android.hardware.boot@1.0-service.rc
+ 	LOCAL_MODULE_TAGS := optional
+-	LOCAL_MODULE_CLASS := EXECUTABLES
++	LOCAL_MODULE_CLASS := ETC
+ 	LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/etc/init
+ 	LOCAL_SRC_FILES := init/$(LOCAL_MODULE)
+ 	include $(BUILD_PREBUILT)
+@@ -125,7 +125,7 @@ ifeq ($(AB_OTA_UPDATER),true)
+ 	include $(CLEAR_VARS)
+ 	LOCAL_MODULE := android.hardware.boot@1.1-service.rc
+ 	LOCAL_MODULE_TAGS := optional
+-	LOCAL_MODULE_CLASS := EXECUTABLES
++	LOCAL_MODULE_CLASS := ETC
+ 	LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/etc/init
+ 	LOCAL_SRC_FILES := init/$(LOCAL_MODULE)
+ 	include $(BUILD_PREBUILT)
+@@ -133,7 +133,7 @@ ifeq ($(AB_OTA_UPDATER),true)
+ 	include $(CLEAR_VARS)
+ 	LOCAL_MODULE := android.hardware.boot@1.2-service.rc
+ 	LOCAL_MODULE_TAGS := optional
+-	LOCAL_MODULE_CLASS := EXECUTABLES
++	LOCAL_MODULE_CLASS := ETC
+ 	LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/etc/init
+ 	LOCAL_SRC_FILES := init/$(LOCAL_MODULE)
+ 	include $(BUILD_PREBUILT)
+@@ -142,7 +142,7 @@ endif
+ include $(CLEAR_VARS)
+ LOCAL_MODULE := android.hardware.health@2.1-service.rc
+ LOCAL_MODULE_TAGS := optional
+-LOCAL_MODULE_CLASS := EXECUTABLES
++LOCAL_MODULE_CLASS := ETC
+ LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/etc/init
+ LOCAL_SRC_FILES := init/$(LOCAL_MODULE)
+ include $(BUILD_PREBUILT)
+@@ -150,7 +150,7 @@ include $(BUILD_PREBUILT)
+ include $(CLEAR_VARS)
+ LOCAL_MODULE := android.hardware.health@2.1.xml
+ LOCAL_MODULE_TAGS := optional
+-LOCAL_MODULE_CLASS := EXECUTABLES
++LOCAL_MODULE_CLASS := ETC
+ LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/vendor/etc/vintf/manifest
+ LOCAL_SRC_FILES := init/$(LOCAL_MODULE)
+ include $(BUILD_PREBUILT)
+@@ -158,7 +158,7 @@ include $(BUILD_PREBUILT)
+ include $(CLEAR_VARS)
+ LOCAL_MODULE := android.hardware.health@2.0-service.rc
+ LOCAL_MODULE_TAGS := optional
+-LOCAL_MODULE_CLASS := EXECUTABLES
++LOCAL_MODULE_CLASS := ETC
+ LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/etc/init
+ LOCAL_SRC_FILES := init/$(LOCAL_MODULE)
+ include $(BUILD_PREBUILT)
+@@ -167,7 +167,7 @@ ifeq ($(PRODUCT_USE_DYNAMIC_PARTITIONS),true)
+ 	include $(CLEAR_VARS)
+ 	LOCAL_MODULE := lpdumpd.rc
+ 	LOCAL_MODULE_TAGS := optional
+-	LOCAL_MODULE_CLASS := EXECUTABLES
++	LOCAL_MODULE_CLASS := ETC
+ 	LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/etc/init
+ 	LOCAL_SRC_FILES := init/$(LOCAL_MODULE)
+ 	include $(BUILD_PREBUILT)
+@@ -179,7 +179,7 @@ ifeq ($(TWRP_INCLUDE_LOGCAT), true)
+         include $(CLEAR_VARS)
+         LOCAL_MODULE := init.recovery.logd.rc
+         LOCAL_MODULE_TAGS := optional
+-        LOCAL_MODULE_CLASS := EXECUTABLES
++        LOCAL_MODULE_CLASS := ETC
+
+         # Cannot send to TARGET_RECOVERY_ROOT_OUT since build system wipes init*.rc
+         # during ramdisk creation and only allows init.recovery.*.rc files to be copied
+@@ -195,7 +195,7 @@ ifeq ($(TW_USE_TOOLBOX), true)
+     include $(CLEAR_VARS)
+     LOCAL_MODULE := init.recovery.mksh.rc
+     LOCAL_MODULE_TAGS := optional
+-    LOCAL_MODULE_CLASS := EXECUTABLES
++    LOCAL_MODULE_CLASS := ETC
+
+     # Cannot send to TARGET_RECOVERY_ROOT_OUT since build system wipes init*.rc
+     # during ramdisk creation and only allows init.recovery.*.rc files to be copied
+diff --git a/etc/init.recovery.hlthchrg26.rc b/etc/init.recovery.hlthchrg26.rc
+index 8a49c86..047ab5b 100644
+--- a/etc/init.recovery.hlthchrg26.rc
++++ b/etc/init.recovery.hlthchrg26.rc
+@@ -1,5 +1,6 @@
+ # charger for Android 8.0 and up
+
+ service charger /charger -r
++    user root
+     critical
+     seclabel u:r:charger:s0
+diff --git a/etc/init.recovery.service22.rc b/etc/init.recovery.service22.rc
+index 7ba997a..8fecd00 100755
+--- a/etc/init.recovery.service22.rc
++++ b/etc/init.recovery.service22.rc
+@@ -2,5 +2,6 @@ on boot
+
+ # For starting recovery on 5.0 and newer
+ service recovery /system/bin/recovery
++    user root
+     socket recovery stream 422 system system
+     seclabel u:r:recovery:s0
+diff --git a/fonts/Android.bp b/fonts/Android.bp
+new file mode 100644
+index 0000000..8fefbe4
+--- /dev/null
++++ b/fonts/Android.bp
+@@ -0,0 +1,35 @@
++//
++// Copyright (C) 2024 The Android Open Source Project
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//      http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++//
++
++prebuilt_res {
++    name: "recovery-fonts-12",
++    recovery: true,
++    install_in_root: true,
++    relative_install_path: "images",
++    src: "12x22.png",
++    no_full_install: true,
++    filename: "font.png",
++}
++
++prebuilt_res {
++    name: "recovery-fonts-18",
++    recovery: true,
++    install_in_root: true,
++    relative_install_path: "images",
++    src: "18x32.png",
++    no_full_install: true,
++    filename: "font.png",
++}
+diff --git a/gui/Android.bp b/gui/Android.bp
+index db982c7..b351d83 100644
+--- a/gui/Android.bp
++++ b/gui/Android.bp
+@@ -79,7 +79,6 @@ cc_library_static {
+     shared_libs: [
+         "libminuitwrp",
+         "libc",
+-        "libstdc++",
+         "libaosprecovery",
+         "libselinux",
+         "libziparchive"
+diff --git a/libpixelflinger/Android.bp b/libpixelflinger/Android.bp
+index a23e386..fc63481 100644
+--- a/libpixelflinger/Android.bp
++++ b/libpixelflinger/Android.bp
+@@ -18,9 +18,7 @@ cc_defaults {
+
+     arch: {
+         arm: {
+-            neon: {
+-                cflags: ["-D__ARM_HAVE_NEON"],
+-            },
++            cflags: ["-D__ARM_HAVE_NEON"],
+         },
+     },
+ }
+@@ -70,11 +68,8 @@ cc_library_static {
+                 "codeflinger/disassem.c",
+                 "col32cb16blend.S",
+                 "t32cb16blend.S",
++                "col32cb16blend_neon.S",
+             ],
+-
+-            neon: {
+-                srcs: ["col32cb16blend_neon.S"],
+-            },
+         },
+         arm64: {
+             srcs: [
+diff --git a/libpixelflinger/clear.cpp b/libpixelflinger/clear.cpp
+index b962456..25b620d 100644
+--- a/libpixelflinger/clear.cpp
++++ b/libpixelflinger/clear.cpp
+@@ -15,6 +15,7 @@
+ ** limitations under the License.
+ */
+
++#include <algorithm>
+ #include <cutils/memory.h>
+
+ #include "clear.h"
+@@ -70,7 +71,7 @@ static void memset2d(context_t* c, const surface_t& s, uint32_t packed,
+         break;
+     case 2:
+         do {
+-            android_memset16((uint16_t*)dst, packed, w);
++            std::fill_n(reinterpret_cast<uint16_t*>(dst), w / 2, static_cast<uint16_t>(packed));
+             dst += stride;
+         } while(--h);
+         break;
+@@ -78,7 +79,7 @@ static void memset2d(context_t* c, const surface_t& s, uint32_t packed,
+         break;
+     case 4:
+         do {
+-            android_memset32((uint32_t*)dst, packed, w);
++            std::fill_n(reinterpret_cast<uint32_t*>(dst), w / 4, packed);
+             dst += stride;
+         } while(--h);
+         break;
+diff --git a/libpixelflinger/scanline.cpp b/libpixelflinger/scanline.cpp
+index 4cc23c7..91874e2 100644
+--- a/libpixelflinger/scanline.cpp
++++ b/libpixelflinger/scanline.cpp
+@@ -22,6 +22,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+
++#include <algorithm>
+ #include <cutils/memory.h>
+ #include <log/log.h>
+
+@@ -2287,7 +2288,7 @@ void scanline_memset16(context_t* c)
+     surface_t* cb = &(c->state.buffers.color);
+     uint16_t* dst = reinterpret_cast<uint16_t*>(cb->data) + (x+(cb->stride*y));
+     uint32_t packed = c->packed;
+-    android_memset16(dst, packed, ct*2);
++    std::fill_n(dst, ct, static_cast<uint16_t>(packed));
+ }
+
+ void scanline_memset32(context_t* c)
+@@ -2298,7 +2299,7 @@ void scanline_memset32(context_t* c)
+     surface_t* cb = &(c->state.buffers.color);
+     uint32_t* dst = reinterpret_cast<uint32_t*>(cb->data) + (x+(cb->stride*y));
+     uint32_t packed = GGL_HOST_TO_RGBA(c->packed);
+-    android_memset32(dst, packed, ct*4);
++    std::fill_n(dst, ct, packed);
+ }
+
+ void scanline_clear(context_t* c)
+diff --git a/libpixelflinger/trap.cpp b/libpixelflinger/trap.cpp
+index 06ad237..d6ec1df 100644
+--- a/libpixelflinger/trap.cpp
++++ b/libpixelflinger/trap.cpp
+@@ -21,6 +21,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+
++#include <algorithm>
+ #include <cutils/memory.h>
+ #include <log/log.h>
+
+@@ -918,7 +919,7 @@ static int compare_edges(const AAEdge *e0, const AAEdge *e1) {
+ static inline 
+ void SET_COVERAGE(int16_t*& p, int32_t value, ssize_t n)
+ {
+-    android_memset16((uint16_t*)p, value, n*2);
++    std::fill_n(reinterpret_cast<uint16_t*>(p), n, static_cast<uint16_t>(value));
+     p += n;
+ }
+
+diff --git a/minadbd/Android.bp b/minadbd/Android.bp
+index cf20156..da686ec 100644
+--- a/minadbd/Android.bp
++++ b/minadbd/Android.bp
+@@ -99,7 +99,7 @@ cc_binary {
+     ],
+
+     shared_libs: [
+-        "android.hardware.health-V3-ndk", // from librecovery_utils
++        "android.hardware.health-V5-ndk", // from librecovery_utils
+         "libbase",
+         "libcrypto",
+     ],
+@@ -131,7 +131,7 @@ cc_test {
+     ],
+
+     static_libs: [
+-        "android.hardware.health-V3-ndk", // from librecovery_utils
++        "android.hardware.health-V5-ndk", // from librecovery_utils
+         "libminadbd_services",
+         "libfusesideload",
+         "librecovery_utils",
+diff --git a/minui/Android.mk b/minui/Android.mk
+index 5ccdf4f..c11e07f 100755
+--- a/minui/Android.mk
++++ b/minui/Android.mk
+@@ -146,7 +146,7 @@ LOCAL_PATH := $(call my-dir)
+ # LOCAL_MODULE_TAGS := optional
+ # LOCAL_MODULE_PATH := $(TARGET_ROOT_OUT_SBIN)
+ # LOCAL_SRC_FILES := main.cpp
+-# LOCAL_SHARED_LIBRARIES := libbinder libminui libpng libz libutils libstdc++ libcutils liblog libm libc
++# LOCAL_SHARED_LIBRARIES := libbinder libminui libpng libz libutils libcutils liblog libm libc
+ # LOCAL_C_INCLUDES := external/libcxx/include external/libpng
+ # ifneq ($(TARGET_ARCH), arm64)
+ #     ifneq ($(TARGET_ARCH), x86_64)
+diff --git a/minuitwrp/Android.bp b/minuitwrp/Android.bp
+index bfd0942..1a404e3 100644
+--- a/minuitwrp/Android.bp
++++ b/minuitwrp/Android.bp
+@@ -28,7 +28,6 @@ cc_library_shared {
+         "external/zlib",
+         "system/core/include",
+         "external/freetype/include",
+-        "external/libcxx/include",
+         "bootable/recovery",
+         "bootable/recovery/twrpinstall/include",
+         "bootable/recovery/libpixelflinger/include",
+diff --git a/minuitwrp/libminuitwrp_defaults.go b/minuitwrp/libminuitwrp_defaults.go
+index 7be1632..b707de8 100644
+--- a/minuitwrp/libminuitwrp_defaults.go
++++ b/minuitwrp/libminuitwrp_defaults.go
+@@ -163,10 +163,8 @@ func globalSharedLibs(ctx android.BaseContext) []string {
+ func globalRequiredModules(ctx android.BaseContext) []string {
+ 	var requiredModules []string
+
+-	if getMakeVars(ctx, "TARGET_PREBUILT_KERNEL") != "" {
+-		var kernelDir = getMakeVars(ctx, "TARGET_OUT_INTERMEDIATES") + ")/KERNEL_OBJ/usr"
+-		requiredModules = append(requiredModules, kernelDir)
+-	}
++	// A prebuilt kernel needs no generated kernel tree. Required contains
++	// Soong module names, never paths into KERNEL_OBJ.
+ 	return requiredModules
+ }
+
+diff --git a/mmcutils/mmcutils.c b/mmcutils/mmcutils.c
+index 3f5514e..c73771a 100755
+--- a/mmcutils/mmcutils.c
++++ b/mmcutils/mmcutils.c
+@@ -527,7 +527,6 @@ mmc_raw_dump (const MmcPartition *partition, const char *out_file) {
+ int
+ mmc_raw_read (const MmcPartition *partition, char *data, int data_size) {
+     FILE *in;
+-    unsigned sz = 0;
+     int ret = -1;
+     char *in_file = partition->device_index;
+
+@@ -535,9 +534,6 @@ mmc_raw_read (const MmcPartition *partition, char *data, int data_size) {
+     if (in == NULL)
+         goto ERROR3;
+
+-    fseek(in, 0L, SEEK_END);
+-    sz = ftell(in);
+-    fseek(in, 0L, SEEK_SET);
+
+     fread(data, data_size, 1, in);
+
+diff --git a/mtdutils/mtdutils.c b/mtdutils/mtdutils.c
+index b19c533..36230b7 100644
+--- a/mtdutils/mtdutils.c
++++ b/mtdutils/mtdutils.c
+@@ -674,7 +674,6 @@ int cmd_mtd_backup_raw_partition(const char *partition_name, const char *filenam
+     const MtdPartition *partition;
+     char buf[MTD_BLOCK_SIZE + SPARE_SIZE];
+     size_t partition_size;
+-    size_t total;
+     int fd;
+     int wrote;
+     int len;
+@@ -718,7 +717,6 @@ int cmd_mtd_backup_raw_partition(const char *partition_name, const char *filenam
+         return -1;
+     }
+
+-    total = 0;
+     while ((len = mtd_read_data(in, buf, MTD_BLOCK_SIZE)) > 0) {
+         wrote = write(fd, buf, len);
+         if (wrote != len) {
+@@ -727,7 +725,6 @@ int cmd_mtd_backup_raw_partition(const char *partition_name, const char *filenam
+             printf("error writing %s", filename);
+             return -1;
+         }
+-        total += MTD_BLOCK_SIZE;
+     }
+
+     mtd_read_close(in);
+diff --git a/mtp/ffs/Android.mk b/mtp/ffs/Android.mk
+index 90f9d32..898025a 100755
+--- a/mtp/ffs/Android.mk
++++ b/mtp/ffs/Android.mk
+@@ -54,7 +54,6 @@ endif
+ LOCAL_SHARED_LIBRARIES += libz \
+                           libc \
+                           libusbhost \
+-                          libstdc++ \
+                           libdl \
+                           libcutils \
+                           libutils \
+diff --git a/openaes/src/isaac/rand.c b/openaes/src/isaac/rand.c
+index 63babc7..f9e34b7 100644
+--- a/openaes/src/isaac/rand.c
++++ b/openaes/src/isaac/rand.c
+@@ -25,8 +25,7 @@ MODIFIED:
+   *(r++) = b = ind(mm,y>>RANDSIZL) + x; \
+ }
+
+-void     isaac(ctx)
+-randctx *ctx;
++void isaac(randctx *ctx)
+ {
+    register ub4 a,b,x,y,*m,*mm,*m2,*r,*mend;
+    mm=ctx->randmem; r=ctx->randrsl;
+@@ -62,9 +61,7 @@ randctx *ctx;
+ }
+
+ /* if (flag==TRUE), then use the contents of randrsl[] to initialize mm[]. */
+-void randinit(ctx, flag)
+-randctx *ctx;
+-word     flag;
++void randinit(randctx *ctx, word flag)
+ {
+    word i;
+    ub4 a,b,c,d,e,f,g,h;
+diff --git a/openaes/src/isaac/rand.h b/openaes/src/isaac/rand.h
+index 73f6e3e..dbe12fe 100644
+--- a/openaes/src/isaac/rand.h
++++ b/openaes/src/isaac/rand.h
+@@ -36,9 +36,9 @@ typedef  struct randctx  randctx;
+  If (flag==TRUE), then use the contents of randrsl[0..RANDSIZ-1] as the seed.
+ ------------------------------------------------------------------------------
+ */
+-void randinit(/*_ randctx *r, word flag _*/);
++void randinit(randctx *r, word flag);
+
+-void isaac(/*_ randctx *r _*/);
++void isaac(randctx *r);
+
+
+ /*
+diff --git a/partition.cpp b/partition.cpp
+index 8c53567..e89801a 100755
+--- a/partition.cpp
++++ b/partition.cpp
+@@ -1784,7 +1784,7 @@ bool TWPartition::BlkDiscard() {
+ }
+
+ bool TWPartition::Wipe(string New_File_System) {
+-	bool wiped = false, update_crypt = false, recreate_media = true;
++	bool wiped = false, update_crypt = false;
+ 	int check;
+
+ 	if (!Can_Be_Wiped) {
+@@ -1808,7 +1808,6 @@ bool TWPartition::Wipe(string New_File_System) {
+ 			if (!created)
+ 				LOGERR("Unable to create log directory for TWRP\n");
+ 		}
+-		recreate_media = false;
+ 	} else {
+ 		DataManager::GetValue(TW_RM_RF_VAR, check);
+ 		if (check || Use_Rm_Rf)
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+index 171fecc..5e6312e 100755
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -1071,12 +1071,9 @@ int TWPartitionManager::Run_Backup(bool adbbackup) {
+ 	string Backup_Name, Backup_List, backup_path;
+ 	unsigned long long total_bytes = 0, free_space = 0;
+ 	TWPartition* storage = NULL;
+-	struct tm *t;
+-	time_t seconds, total_start, total_stop;
++	time_t total_start, total_stop;
+ 	size_t start_pos = 0, end_pos = 0;
+ 	stop_backup.set_value(0);
+-	seconds = time(0);
+-	t = localtime(&seconds);
+
+ 	part_settings.img_bytes_remaining = 0;
+ 	part_settings.file_bytes_remaining = 0;
+diff --git a/pigz/pigz.c b/pigz/pigz.c
+index 5416bc9..5a2a9df 100644
+--- a/pigz/pigz.c
++++ b/pigz/pigz.c
+@@ -1202,6 +1202,7 @@ local void finish_jobs(void)
+     Trace(("-- freed %d output buffers", caught));
+     caught = free_pool(&in_pool);
+     Trace(("-- freed %d input buffers", caught));
++    (void)caught; /* Trace and assert compile out in release builds. */
+     free_lock(write_first);
+     free_lock(compress_have);
+     compress_have = NULL;
+diff --git a/prebuilt/Android.bp b/prebuilt/Android.bp
+index fdbb3d2..9515b25 100644
+--- a/prebuilt/Android.bp
++++ b/prebuilt/Android.bp
+@@ -1,5 +1,2 @@
+ soong_namespace {
+-    imports: [
+-		"external/lptools",
+-	],
+ }
+diff --git a/prebuilt/Android.mk b/prebuilt/Android.mk
+index f3b7160..f8a5cdf 100755
+--- a/prebuilt/Android.mk
++++ b/prebuilt/Android.mk
+@@ -18,10 +18,10 @@ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/bin/bu
+
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/bin/sh
+
+-LOCAL_POST_INSTALL_CMD += $(hide) if [ -e "$(TARGET_RECOVERY_ROOT_OUT)/system/bin/egrep" ]; then \
+-							rm $(TARGET_RECOVERY_ROOT_OUT)/system/bin/egrep; fi; ln -s $(TARGET_RECOVERY_ROOT_OUT)/system/bin/grep $(TARGET_RECOVERY_ROOT_OUT)/system/bin/egrep; \
+-							if [ -e "$(TARGET_RECOVERY_ROOT_OUT)/system/bin/fgrep" ]; then \
+-							rm $(TARGET_RECOVERY_ROOT_OUT)/system/bin/fgrep; fi; ln -s $(TARGET_RECOVERY_ROOT_OUT)/system/bin/grep $(TARGET_RECOVERY_ROOT_OUT)/system/bin/fgrep;
++LOCAL_POST_INSTALL_CMD := mkdir -p $(TARGET_RECOVERY_ROOT_OUT)/system/bin; \
++    ln -sf grep $(TARGET_RECOVERY_ROOT_OUT)/system/bin/egrep; \
++    ln -sf grep $(TARGET_RECOVERY_ROOT_OUT)/system/bin/fgrep
++include $(BUILD_PHONY_PACKAGE)
+
+ ifneq ($(wildcard external/zip/Android.mk),)
+ ifneq ($(TW_EXCLUDE_ZIP), true)
+@@ -42,7 +42,7 @@ ifneq ($(filter $(PRODUCT_USE_DYNAMIC_PARTITIONS) $(TW_INCLUDE_FASTBOOTD),true),
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/bin/fastbootd
+ endif
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/bc
+-RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/e2fsck
++RECOVERY_BINARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/bin/e2fsck
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/e2fsdroid
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/mke2fs
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/tune2fs
+@@ -60,7 +60,6 @@ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/libm.s
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/libfs_mgr.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libfscrypttwrp.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/libgsi.so
+-RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/libkeyutils.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/liblogwrap.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/liblp.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/libprocessgroup.so
+@@ -68,35 +67,39 @@ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/libpro
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/libcap.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/libminijail.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/libunwindstack.so
+-RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/libbinderthreadstate.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/libmdnssd.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.boot@1.0.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.boot@1.1.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.boot@1.2.so
+-RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.health-V2-ndk.so
++RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.health-V5-ndk.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.health-translate-ndk.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libasyncio.so
+-RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libinit.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/bootstrap/libdl_android.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libapexsupport.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libprotobuf-cpp-lite.so
++RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.boot-V1-ndk.so
++RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libboot_control_client.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libbinder.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libbinder_ndk.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libchrome.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libevent.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libzstd.so
+-RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/keystore
+-RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/keystore_auth
++ifneq ($(TW_INCLUDE_CRYPTO),)
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/keystore_cli_v2
++endif
++ifneq ($(TWRP_NEEDS_ANDROID_SERVICES),)
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/hwservicemanager
++endif
++ifneq ($(TWRP_NEEDS_ANDROID_SERVICES),)
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/servicemanager
++endif
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/vold_prepare_subdirs
++ifneq ($(TWRP_NEEDS_ANDROID_SERVICES),)
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_VENDOR_EXECUTABLES)/vndservicemanager
++endif
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/toybox
+-RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_VENDOR_EXECUTABLES)/hw/android.hardware.health@2.0-service
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_VENDOR_EXECUTABLES)/hw/android.hardware.health@2.1-service
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/bin/charger
+-RECOVERY_BINARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/bin/ueventd
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/bin/watchdogd
+ RECOVERY_BINARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/bin/minadbd
+
+@@ -121,9 +124,7 @@ ifneq ($(wildcard external/e2fsprogs/lib/blkid/Android.*),)
+ endif
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libpng.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/liblog.so
+-RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libstdc++.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libminuitwrp.so
+-RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libminadbd.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libz.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libmtdutils.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libtar.so
+@@ -140,7 +141,6 @@ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libbootloader_me
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libcrypto.so \
+ $(if $(WITH_CRYPTO_UTILS),$(TARGET_OUT_SHARED_LIBRARIES)/libcrypto_utils.so)
+
+-RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_RECOVERY_ROOT_OUT)/system/lib64/libbacktrace.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libunwind.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libbase.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libc++.so
+@@ -155,7 +155,9 @@ else
+     TW_EXCLUDE_MTP := true
+ endif
+
++ifeq ($(TW_EXCLUDE_MTP),)
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libtwrpmtp-ffs.so
++endif
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libext4_utils.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libaosprecovery.so
+ ifneq ($(TW_INCLUDE_JPEG),)
+@@ -219,7 +221,6 @@ ifeq ($(TW_INCLUDE_CRYPTO), true)
+         RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libcppcose_rkp.so
+         RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.security.sharedsecret-V1-ndk.so
+         RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/avbctl
+-        RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/keystore
+         RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/keystore2
+         RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/keystore_cli
+         RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.system.wifi.keystore@1.0.so
+@@ -301,7 +302,7 @@ endif
+ ifneq ($(wildcard system/core/libsparse/Android.*),)
+     RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libsparse.so
+ endif
+-ifneq ($(TW_EXCLUDE_ENCRYPTED_BACKUPS),)
++ifeq ($(TW_EXCLUDE_ENCRYPTED_BACKUPS),)
+     RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libopenaes.so
+ endif
+ ifeq ($(TARGET_USERIMAGES_USE_F2FS), true)
+@@ -334,7 +335,7 @@ ifeq ($(TW_INCLUDE_NTFS_3G),true)
+     RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/mkfs.ntfs
+     RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libntfs-3g.so
+     RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libfuse-lite.so
+-else
++else ifneq ($(TW_INCLUDE_NTFS_3G),false)
+     RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/ntfs-3g
+     RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/ntfsfix
+     RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/mkntfs
+@@ -342,7 +343,7 @@ endif
+ ifeq ($(BOARD_HAS_NO_REAL_SDCARD),)
+     RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/sgdisk
+ endif
+-ifneq ($(TW_OZIP_DECRYPT_KEY),)
++ifneq ($(filter-out 0,$(TW_OZIP_DECRYPT_KEY)),)
+     RECOVERY_BINARY_SOURCE_FILES += $(TARGET_OUT_EXECUTABLES)/ozip_decrypt
+ endif
+ ifeq ($(TWRP_INCLUDE_LOGCAT), true)
+@@ -359,7 +360,6 @@ endif
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libvndksupport.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libhidlbase.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libhidltransport.so
+-RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.frameworks.stats@1.0.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libziparchive.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libext2_blkid.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libext2_quota.so
+@@ -368,7 +368,6 @@ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libvintf.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libtinyxml2.so
+ RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/android.hidl.token@1.0.so
+ ifneq ($(wildcard system/core/libkeyutils/Android.bp),)
+-	RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libkeyutils.so
+ endif
+ ifeq ($(TARGET_ARCH), arm64)
+ 	RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libclang_rt.ubsan_standalone-aarch64-android.so
+@@ -419,7 +418,7 @@ LOCAL_POST_INSTALL_CMD += $(RELINK) $(TARGET_RECOVERY_ROOT_OUT)/system/lib64 $(R
+ endif
+ TARGET_LIBRARY_RELINK_FILES := $(notdir $(RECOVERY_LIBRARY_SOURCE_FILES))
+ TARGET_BASE_LIBRARY_RELINK_MODULES := $(basename $(TARGET_LIBRARY_RELINK_FILES))
+-TARGET_RELINK_LIBRARY_MODULES :=  $(filter-out libdexfile, $(TARGET_BASE_LIBRARY_RELINK_MODULES))
++TARGET_RELINK_LIBRARY_MODULES := $(filter-out libdexfile libclang_rt.ubsan_standalone%, $(TARGET_BASE_LIBRARY_RELINK_MODULES)) libclang_rt.ubsan_standalone
+ LOCAL_REQUIRED_MODULES += $(TARGET_RELINK_LIBRARY_MODULES)
+ include $(BUILD_PHONY_PACKAGE)
+
+@@ -430,7 +429,7 @@ LOCAL_MODULE_TAGS := optional
+ LOCAL_MODULE_CLASS := EXECUTABLES
+ LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/
+ LOCAL_POST_INSTALL_CMD += $(RELINK) $(TARGET_RECOVERY_ROOT_OUT)/system/bin $(RECOVERY_BINARY_SOURCE_FILES)
+-TARGET_BINARY_RELINK_FILES := $(filter-out bu, $(notdir $(RECOVERY_BINARY_SOURCE_FILES)))
++TARGET_BINARY_RELINK_FILES := $(filter-out bu twrp unzip e2fsck, $(notdir $(RECOVERY_BINARY_SOURCE_FILES))) orscmd ziptool.recovery e2fsck.recovery
+ LOCAL_REQUIRED_MODULES += $(TARGET_BINARY_RELINK_FILES)
+ include $(BUILD_PHONY_PACKAGE)
+
+@@ -470,7 +469,7 @@ LOCAL_REQUIRED_MODULES += init_second_stage.recovery \
+     reboot.recovery \
+     plat_service_contexts \
+     plat_hwservice_contexts \
+-    plat_hardware_contexts \
++    task_profiles.json \
+     vndservice_contexts \
+     plat_keystore2_key_contexts \
+     vendor_hwservice_contexts
+@@ -478,32 +477,23 @@ LOCAL_REQUIRED_MODULES += init_second_stage.recovery \
+ include $(BUILD_PHONY_PACKAGE)
+
+ # copy license file for OpenAES
+-ifneq ($(TW_EXCLUDE_ENCRYPTED_BACKUPS),)
++ifeq ($(TW_EXCLUDE_ENCRYPTED_BACKUPS),)
+     include $(CLEAR_VARS)
+     LOCAL_MODULE := openaes_license
+     LOCAL_MODULE_TAGS := optional
+-    LOCAL_MODULE_CLASS := EXECUTABLES
++    LOCAL_MODULE_CLASS := ETC
+     LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/license/openaes
+     LOCAL_SRC_FILES := ../openaes/LICENSE
+     include $(BUILD_PREBUILT)
+ endif
+
+-ifeq ($(TW_USE_TOOLBOX), true)
+-   include $(CLEAR_VARS)
+-   LOCAL_MODULE := mkshrc_twrp
+-   LOCAL_MODULE_STEM := mkshrc
+-   LOCAL_MODULE_TAGS := optional
+-   LOCAL_MODULE_CLASS := ETC
+-   LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/etc
+-   LOCAL_SRC_FILES := $(LOCAL_MODULE)
+-   include $(BUILD_PREBUILT)
+-endif
++# Android 17 sh.recovery already installs the standard mkshrc.
+
+ #TWRP App "placeholder"
+ include $(CLEAR_VARS)
+ LOCAL_MODULE := me.twrp.twrpapp.apk
+ LOCAL_MODULE_TAGS := optional
+-LOCAL_MODULE_CLASS := EXECUTABLES
++LOCAL_MODULE_CLASS := ETC
+ LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/bin
+ LOCAL_SRC_FILES := $(LOCAL_MODULE)
+ include $(BUILD_PREBUILT)
+@@ -512,7 +502,7 @@ include $(BUILD_PREBUILT)
+ include $(CLEAR_VARS)
+ LOCAL_MODULE := privapp-permissions-twrpapp.xml
+ LOCAL_MODULE_TAGS := optional
+-LOCAL_MODULE_CLASS := EXECUTABLES
++LOCAL_MODULE_CLASS := ETC
+ LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/bin
+ LOCAL_SRC_FILES := $(LOCAL_MODULE)
+ include $(BUILD_PREBUILT)
+@@ -531,15 +521,12 @@ endif
+ ifneq ($(TW_EXCLUDE_TZDATA), true)
+     include $(CLEAR_VARS)
+     LOCAL_MODULE := tzdata_twrp
++    LOCAL_MODULE_STEM := tzdata
+     LOCAL_MODULE_TAGS := optional
+     LOCAL_MODULE_CLASS := ETC
+-    LOCAL_MODULE_PATH := $(TARGET_ROOT_OUT)/system/bin
+-    LOCAL_REQUIRED_MODULES := tzdata
+-
+-    LOCAL_POST_INSTALL_CMD += \
+-        mkdir -p $(TARGET_RECOVERY_ROOT_OUT)/system/usr/share/zoneinfo; \
+-        cp -f $(TARGET_OUT)/usr/share/zoneinfo/tzdata $(TARGET_RECOVERY_ROOT_OUT)/system/usr/share/zoneinfo/;
+-    include $(BUILD_PHONY_PACKAGE)
++    LOCAL_MODULE_PATH := $(TARGET_RECOVERY_ROOT_OUT)/system/usr/share/zoneinfo
++    LOCAL_SRC_FILES := ../../../system/timezone/output_data/iana/tzdata
++    include $(BUILD_PREBUILT)
+ endif
+
+ include $(CLEAR_VARS)
+diff --git a/recovery_utils/Android.bp b/recovery_utils/Android.bp
+index 1ceaa9b..243e8a3 100644
+--- a/recovery_utils/Android.bp
++++ b/recovery_utils/Android.bp
+@@ -47,7 +47,6 @@ cc_defaults {
+         "libfstab",
+         "libhealthhalutils",
+         "libhealthshim",
+-        "libsnapshot",
+     ],
+ }
+
+@@ -76,11 +75,11 @@ cc_library_static {
+
+     shared_libs: [
+         // The following cannot be placed in librecovery_utils_defaults,
+-        // because at the time of writing, android.hardware.health-V3-ndk.so
++        // because at the time of writing, android.hardware.health-V5-ndk.so
+         // is not installed to the system image yet. (It is installed
+         // to the recovery ramdisk.) Hence, minadbd_test must link to it
+         // statically.
+-        "android.hardware.health-V3-ndk",
++        "android.hardware.health-V5-ndk",
+     ],
+
+     export_include_dirs: [
+diff --git a/tests/Android.bp b/tests/Android.bp
+index ef90c63..1b05310 100644
+--- a/tests/Android.bp
++++ b/tests/Android.bp
+@@ -100,22 +100,18 @@ librecovery_static_libs = [
+     "libhidlbase",
+     "liblp",
+     "libtinyxml2",
+-    "libc++fs",
+ ]
+
+ // recovery image for unittests.
+ // ========================================================
+ genrule {
+     name: "recovery_image",
+-    cmd: "cat $(location testdata/recovery_head) <(cat $(location testdata/recovery_body) | $(location minigzip)) $(location testdata/recovery_tail) > $(out)",
++    cmd: "cat $(location testdata/recovery_head) <(cat $(location testdata/recovery_body) | gzip) $(location testdata/recovery_tail) > $(out)",
+     srcs: [
+         "testdata/recovery_head",
+         "testdata/recovery_body",
+         "testdata/recovery_tail",
+     ],
+-    tools: [
+-        "minigzip",
+-    ],
+     out: [
+         "testdata/recovery.img",
+     ],
+@@ -148,7 +144,7 @@ cc_test {
+
+     static_libs: libapplypatch_static_libs + librecovery_static_libs + [
+         "android.hardware.health-translate-ndk",
+-        "android.hardware.health-V3-ndk",
++        "android.hardware.health-V5-ndk",
+         "libhealthshim",
+         "librecovery_ui",
+         "libfusesideload",
+@@ -212,7 +208,6 @@ cc_test_host {
+         "libdivsufsort64",
+         "libdivsufsort",
+         "libfstab",
+-        "libc++fs",
+     ],
+
+     test_suites: ["general-tests"],
+diff --git a/twrpDigest/Android.mk b/twrpDigest/Android.mk
+index 5e69822..bc7ab0e 100644
+--- a/twrpDigest/Android.mk
++++ b/twrpDigest/Android.mk
+@@ -15,7 +15,7 @@ ifeq ($(shell test $(PLATFORM_SDK_VERSION) -lt 23; echo $$?),0)
+         LOCAL_C_INCLUDES += external/stlport/stlport
+ endif
+
+-LOCAL_SHARED_LIBRARIES += libc libstdc++
++LOCAL_SHARED_LIBRARIES += libc
+
+ ifeq ($(shell test $(PLATFORM_SDK_VERSION) -lt 23; echo $$?),0)
+         LOCAL_SHARED_LIBRARIES += libstlport
+diff --git a/twrpTarMain/Android.mk b/twrpTarMain/Android.mk
+index a80b4de..f40aaca 100644
+--- a/twrpTarMain/Android.mk
++++ b/twrpTarMain/Android.mk
+@@ -20,7 +20,7 @@ ifeq ($(shell test $(PLATFORM_SDK_VERSION) -lt 23; echo $$?),0)
+     LOCAL_C_INCLUDES += external/stlport/stlport bionic/libstdc++/include
+     LOCAL_STATIC_LIBRARIES += libstlport_static
+ endif
+-LOCAL_STATIC_LIBRARIES += libstdc++
++LOCAL_STATIC_LIBRARIES +=
+
+ LOCAL_C_INCLUDES += external/libselinux/include
+ LOCAL_STATIC_LIBRARIES += libselinux
+@@ -61,7 +61,7 @@ ifeq ($(shell test $(PLATFORM_SDK_VERSION) -lt 23; echo $$?),0)
+     LOCAL_C_INCLUDES += external/stlport/stlport bionic/libstdc++/include
+     LOCAL_SHARED_LIBRARIES += libstlport_static
+ endif
+-LOCAL_SHARED_LIBRARIES += libstdc++
++LOCAL_SHARED_LIBRARIES +=
+
+ LOCAL_C_INCLUDES += external/libselinux/include
+ LOCAL_SHARED_LIBRARIES += libselinux
+diff --git a/update_verifier/Android.bp b/update_verifier/Android.bp
+index 26ff530..371fac4 100644
+--- a/update_verifier/Android.bp
++++ b/update_verifier/Android.bp
+@@ -66,7 +66,7 @@ cc_library_static {
+     ],
+
+     whole_static_libs: [
+-        "libsnapshot_snapuserd",
++        "libsnapuserd_client",
+     ],
+
+     shared_libs: [
+@@ -136,9 +136,5 @@ python_binary_host {
+         canonical_path_from_root: false,
+     },
+
+-    version: {
+-        py3: {
+-            embedded_launcher: true,
+-        },
+-    },
++    embedded_launcher: true,
+ }
+diff --git a/updater/Android.bp b/updater/Android.bp
+index 35debaa..1688bf7 100644
+--- a/updater/Android.bp
++++ b/updater/Android.bp
+@@ -159,7 +159,6 @@ cc_library_host_static {
+     static_libs: [
+         "libupdater_core",
+         "libfstab",
+-        "libc++fs",
+     ],
+
+     target: {
+@@ -189,7 +188,6 @@ cc_binary_host {
+         "libupdater_core",
+         "libcrypto_static",
+         "libfstab",
+-        "libc++fs",
+     ],
+
+     target: {
+diff --git a/updater/Android.mk b/updater/Android.mk
+index 7613c07..18a4e84 100755
+--- a/updater/Android.mk
++++ b/updater/Android.mk
+@@ -75,7 +75,8 @@ endef
+ # ===============================
+ include $(CLEAR_VARS)
+
+-LOCAL_MODULE := updater
++# Android 17 retains its own legacy updater in bootable/deprecated-ota.
++LOCAL_MODULE := updater_twrp
+ LOCAL_LICENSE_KINDS := SPDX-license-identifier-Apache-2.0
+ LOCAL_LICENSE_CONDITIONS := notice
+ LOCAL_NOTICE_FILE := $(LOCAL_PATH)/../NOTICE

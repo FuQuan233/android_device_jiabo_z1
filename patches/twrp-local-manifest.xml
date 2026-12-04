@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remove-project name="LineageOS/android_bootable_recovery" path="bootable/recovery" />
+  <remote name="teamwin" fetch="https://github.com/" />
+  <project name="TeamWin/android_bootable_recovery" path="bootable/recovery" remote="teamwin"
+           revision="426b747737e7ce9e9e17da5b4d2ba883f296aec7" upstream="refs/heads/android-14.1" />
+  <project name="TeamWin/android_vendor_twrp" path="vendor/twrp" remote="teamwin"
+           revision="1b4b1ff73617ff690ea525e1e1955ae9be603cbf" upstream="refs/heads/android-14.1" />
+</manifest>

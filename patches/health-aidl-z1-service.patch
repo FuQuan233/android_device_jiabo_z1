@@ -1,0 +1,23 @@
+diff --git a/health/aidl/default/Android.bp b/health/aidl/default/Android.bp
+index e584e67..924d8f4 100644
+--- a/health/aidl/default/Android.bp
++++ b/health/aidl/default/Android.bp
+@@ -152,6 +152,18 @@ cc_binary {
+     overrides: ["charger"],
+ }
+
++cc_binary {
++    name: "android.hardware.health-service.example.z1",
++    vendor: true,
++    defaults: ["android.hardware.health-service.example-defaults"],
++    overrides: [
++        "charger",
++        "android.hardware.health@2.1-service",
++        "android.hardware.health@2.1-service.rc",
++        "android.hardware.health@2.1.xml",
++    ],
++}
++
+ cc_binary {
+     name: "android.hardware.health-service.example_recovery",
+     recovery: true,

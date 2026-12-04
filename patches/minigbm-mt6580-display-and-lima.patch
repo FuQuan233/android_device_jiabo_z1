@@ -1,0 +1,1008 @@
+diff --git a/Android.bp b/Android.bp
+index 71e6c62..e9a5495 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -104,6 +104,7 @@ cc_defaults {
+         "intel": intel_cflags,
+         "meson": meson_cflags,
+         "msm": msm_cflags,
++        "mt6580-utgard": generic_cflags + ["-DMT6580_UTGARD_HANDLE"],
+         "mt8186": mediatek_cflags + ["-DMTK_MT8186"],
+         "mt8188": mediatek_cflags + ["-DMTK_MT8188G"],
+         "mt8196": mediatek_cflags + ["-DMTK_MT8196"],
+diff --git a/cros_gralloc/aidl/Allocator.cpp b/cros_gralloc/aidl/Allocator.cpp
+index 1500892..444806b 100644
+--- a/cros_gralloc/aidl/Allocator.cpp
++++ b/cros_gralloc/aidl/Allocator.cpp
+@@ -56,7 +56,7 @@ ndk::ScopedAStatus convertToCrosDescriptor(const BufferDescriptorInfo& info,
+ }  // namespace
+ 
+ bool Allocator::init() {
+-    mDriver = cros_gralloc_driver::get_instance();
++    mDriver = cros_gralloc_driver::get_allocation_instance();
+     return mDriver != nullptr;
+ }
+ 
+diff --git a/cros_gralloc/cros_gralloc_buffer.cc b/cros_gralloc/cros_gralloc_buffer.cc
+index c738830..2aee0a3 100644
+--- a/cros_gralloc/cros_gralloc_buffer.cc
++++ b/cros_gralloc/cros_gralloc_buffer.cc
+@@ -135,17 +135,20 @@ uint32_t cros_gralloc_buffer::get_num_planes() const
+ 
+ uint32_t cros_gralloc_buffer::get_plane_offset(uint32_t plane) const
+ {
+-	return hnd_->offsets[plane];
++	cros_gralloc_plane_layout layout;
++	return cros_gralloc_get_plane_layout(hnd_, plane, &layout) ? layout.offset : 0;
+ }
+ 
+ uint32_t cros_gralloc_buffer::get_plane_stride(uint32_t plane) const
+ {
+-	return hnd_->strides[plane];
++	cros_gralloc_plane_layout layout;
++	return cros_gralloc_get_plane_layout(hnd_, plane, &layout) ? layout.stride : 0;
+ }
+ 
+ uint32_t cros_gralloc_buffer::get_plane_size(uint32_t plane) const
+ {
+-	return hnd_->sizes[plane];
++	cros_gralloc_plane_layout layout;
++	return cros_gralloc_get_plane_layout(hnd_, plane, &layout) ? layout.size : 0;
+ }
+ 
+ int64_t cros_gralloc_buffer::get_plane_fd(uint32_t plane) const
+@@ -153,7 +156,7 @@ int64_t cros_gralloc_buffer::get_plane_fd(uint32_t plane) const
+ 	if (plane >= hnd_->num_planes) {
+ 		return -1;
+ 	}
+-	return hnd_->fds[plane];
++	return hnd_->fds[cros_gralloc_plane_fd_index(plane)];
+ }
+ 
+ int32_t cros_gralloc_buffer::get_android_format() const
+@@ -441,7 +444,7 @@ int32_t cros_gralloc_buffer::flush()
+ 
+ int32_t cros_gralloc_buffer::get_reserved_region(void **addr, uint64_t *size) const
+ {
+-	int32_t reserved_region_fd = hnd_->fds[hnd_->num_planes];
++	int32_t reserved_region_fd = hnd_->fds[cros_gralloc_metadata_fd_index(hnd_)];
+ 	if (reserved_region_fd < 0) {
+ 		ALOGE("Buffer does not have reserved region.");
+ 		return -EINVAL;
+diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_driver.cc
+index 706dee9..af2d105 100644
+--- a/cros_gralloc/cros_gralloc_driver.cc
++++ b/cros_gralloc/cros_gralloc_driver.cc
+@@ -11,7 +11,11 @@
+ #include <fcntl.h>
+ #include <hardware/gralloc.h>
+ #include <sys/mman.h>
++#include <sys/stat.h>
+ #include <syscall.h>
++#include <linux/dma-buf.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
+ #include <xf86drm.h>
+ 
+ #include "../drv_helpers.h"
+@@ -82,19 +86,31 @@ int memfd_create_reserved_region(const std::string &buffer_name, uint64_t reserv
+ 
+ std::shared_ptr<cros_gralloc_driver> cros_gralloc_driver::get_instance()
+ {
+-	static std::shared_ptr<cros_gralloc_driver> s_instance = []() {
+-		return std::shared_ptr<cros_gralloc_driver>(new cros_gralloc_driver());
+-	}();
++	return get_instance_for_usage(false);
++}
++
++std::shared_ptr<cros_gralloc_driver> cros_gralloc_driver::get_allocation_instance()
++{
++	return get_instance_for_usage(true);
++}
+ 
+-	if (!s_instance->is_initialized()) {
++std::shared_ptr<cros_gralloc_driver> cros_gralloc_driver::get_instance_for_usage(bool require_allocation)
++{
++	static std::mutex instance_mutex;
++	static std::shared_ptr<cros_gralloc_driver> instances[2];
++	std::lock_guard<std::mutex> lock(instance_mutex);
++	auto &instance = instances[require_allocation ? 1 : 0];
++	if (!instance || !instance->is_initialized())
++		instance.reset(new cros_gralloc_driver(require_allocation));
++	if (!instance->is_initialized()) {
+ 		ALOGE("Failed to initialize driver.");
+ 		return nullptr;
+ 	}
+ 
+-	return s_instance;
++	return instance;
+ }
+ 
+-static struct driver *init_try_node(int idx, char const *str)
++static struct driver *init_try_node(int idx, char const *str, bool require_allocation)
+ {
+ 	int fd;
+ 	char *node;
+@@ -110,13 +126,31 @@ static struct driver *init_try_node(int idx, char const *str)
+ 		return NULL;
+ 
+ 	drv = drv_create(fd, NULL);
+-	if (!drv)
++	if (drv && require_allocation && !drv->backend->bo_create &&
++	    !drv->backend->bo_create_from_metadata) {
++		drv_destroy(drv);
++		drv = nullptr;
++	}
++	if (!drv) {
++		close(fd);
++		return NULL;
++	}
++
++	/* Primary-node fallback can acquire DRM master on display-only devices.
++	 * Allocation does not need it; leave modesetting ownership to HWC, as
++	 * minigbm's GBM device discovery already does for primary nodes.
++	 */
++	if (drmIsMaster(fd) && drmDropMaster(fd)) {
++		ALOGE("Failed to release allocation device DRM master: %s", strerror(errno));
++		drv_destroy(drv);
+ 		close(fd);
++		return NULL;
++	}
+ 
+ 	return drv;
+ }
+ 
+-static struct driver *init_try_nodes()
++static struct driver *init_try_nodes(bool require_allocation)
+ {
+ 	/*
+ 	 * Create a driver from render nodes first, then try card
+@@ -136,14 +170,14 @@ static struct driver *init_try_nodes()
+ 
+ 	// Try render nodes...
+ 	for (uint32_t i = min_render_node; i < max_render_node; i++) {
+-		drv = init_try_node(i, render_nodes_fmt);
++		drv = init_try_node(i, render_nodes_fmt, require_allocation);
+ 		if (drv)
+ 			return drv;
+ 	}
+ 
+ 	// Try card nodes... for vkms mostly.
+ 	for (uint32_t i = min_card_node; i < max_card_node; i++) {
+-		drv = init_try_node(i, card_nodes_fmt);
++		drv = init_try_node(i, card_nodes_fmt, require_allocation);
+ 		if (drv)
+ 			return drv;
+ 	}
+@@ -167,8 +201,8 @@ static bool is_running_with_software_rendering()
+ 					     strstr(vulkan_driver, "pastel") != nullptr));
+ }
+ 
+-cros_gralloc_driver::cros_gralloc_driver()
+-    : drv_(init_try_nodes(), drv_destroy_and_close),
++cros_gralloc_driver::cros_gralloc_driver(bool require_allocation)
++    : drv_(init_try_nodes(require_allocation), drv_destroy_and_close),
+       is_running_with_software_rendering_(is_running_with_software_rendering())
+ {
+ }
+@@ -215,6 +249,23 @@ bool cros_gralloc_driver::get_resolved_format_and_use_flags(
+ 		resolved_use_flags |= BO_USE_LINEAR;
+ 		combo = drv_get_combination(drv_.get(), resolved_format, resolved_use_flags);
+ 	}
++#ifdef MT6580_UTGARD_HANDLE
++ /* Keep only stock-compatible RGB and standard, linear YV12 layouts. */
++ switch (resolved_format) {
++ case DRM_FORMAT_ABGR8888: case DRM_FORMAT_XBGR8888:
++ case DRM_FORMAT_ARGB8888: case DRM_FORMAT_XRGB8888:
++ case DRM_FORMAT_RGB565: case DRM_FORMAT_BGR888: case DRM_FORMAT_R8:
++  break;
++ case DRM_FORMAT_YVU420_ANDROID:
++  if (descriptor->droid_format != HAL_PIXEL_FORMAT_YV12 || !descriptor->width ||
++      !descriptor->height || (descriptor->width & 1) || (descriptor->height & 1) ||
++      descriptor->client_metadata_size > SIZE_MAX - sizeof(cros_gralloc_buffer_metadata))
++   return false;
++  break;
++ default: return false;
++ }
++ if (!descriptor->enable_metadata_fd) return false;
++#endif
+ 	if (!combo)
+ 		return false;
+ 
+@@ -270,6 +321,9 @@ int32_t cros_gralloc_driver::allocate(const struct cros_gralloc_buffer_descripto
+ 	struct bo *bo;
+ 	struct cros_gralloc_handle *hnd;
+ 	std::unique_ptr<cros_gralloc_buffer> buffer;
++#ifdef MT6580_UTGARD_HANDLE
++ std::shared_ptr<void> stock_mapping;
++#endif
+ 
+ 	if (!get_resolved_format_and_use_flags(descriptor, &resolved_format, &resolved_use_flags)) {
+ 		ALOGE("Failed to resolve format and use_flags.");
+@@ -284,7 +338,41 @@ int32_t cros_gralloc_driver::allocate(const struct cros_gralloc_buffer_descripto
+ 	}
+ 
+ 	num_planes = drv_bo_get_num_planes(bo);
+-	num_fds = num_planes;
++#ifdef MT6580_UTGARD_HANDLE
++ const bool yv12 = resolved_format == DRM_FORMAT_YVU420_ANDROID;
++ if (num_planes != (yv12 ? 3u : 1u) || drv_bo_get_format_modifier(bo) != 0 ||
++     drv_bo_get_plane_offset(bo, 0) != 0 ||
++     !drv_bo_get_plane_stride(bo, 0) ||
++     drv_bo_get_total_size(bo) > UINT32_MAX) {
++  drv_bo_destroy(bo);
++  return -ENOTSUP;
++ }
++ if (!descriptor->enable_metadata_fd) {
++  drv_bo_destroy(bo);
++  return -ENOTSUP;
++ }
++ if (yv12) {
++  cros_gralloc_plane_layout planes[3];
++  if (!cros_gralloc_yv12_layout(drv_bo_get_width(bo), drv_bo_get_height(bo),
++                                drv_bo_get_plane_stride(bo, 0),
++                                drv_bo_get_total_size(bo), planes)) {
++   drv_bo_destroy(bo);
++   return -ENOTSUP;
++  }
++  for (size_t plane = 0; plane < 3; ++plane) {
++   if (drv_bo_get_plane_stride(bo, plane) != planes[plane].stride ||
++       drv_bo_get_plane_offset(bo, plane) != planes[plane].offset ||
++       drv_bo_get_plane_size(bo, plane) != planes[plane].size) {
++    drv_bo_destroy(bo);
++    return -ENOTSUP;
++   }
++  }
++ }
++ // Physical FD count is independent of the three logical YV12 planes.
++ num_fds = 1;
++#else
++ num_fds = num_planes;
++#endif
+ 
+ 	if (descriptor->enable_metadata_fd)
+ 		num_fds += 1;
+@@ -294,22 +382,35 @@ int32_t cros_gralloc_driver::allocate(const struct cros_gralloc_buffer_descripto
+ 
+ 	hnd =
+ 	    reinterpret_cast<struct cros_gralloc_handle *>(native_handle_create(num_fds, num_ints));
++ if (!hnd) { drv_bo_destroy(bo); return -ENOMEM; }
+ 
+-	for (size_t i = 0; i < DRV_MAX_FDS; i++)
++	memset(reinterpret_cast<char *>(hnd) + sizeof(native_handle_t), 0,
++	       sizeof(*hnd) - sizeof(native_handle_t));
++	for (size_t i = 0; i < num_fds; i++)
+ 		hnd->fds[i] = -1;
+ 
+ 	hnd->num_planes = num_planes;
++#ifdef MT6580_UTGARD_HANDLE
++ // The stock arrays are overlapping aliases, not storage for extra planes.
++ ret = drv_bo_get_plane_fd(bo, 0);
++ if (ret < 0) goto destroy_hnd;
++ hnd->fds[1] = ret;
++ hnd->strides[0] = drv_bo_get_plane_stride(bo, 0);
++ hnd->offsets[0] = 0;
++ hnd->sizes[0] = drv_bo_get_total_size(bo);
++#else
+ 	for (size_t plane = 0; plane < num_planes; plane++) {
+ 		ret = drv_bo_get_plane_fd(bo, plane);
+ 		if (ret < 0)
+ 			goto destroy_hnd;
+ 
+-		hnd->fds[plane] = ret;
++		hnd->fds[cros_gralloc_plane_fd_index(plane)] = ret;
+ 		hnd->strides[plane] = drv_bo_get_plane_stride(bo, plane);
+ 		hnd->offsets[plane] = drv_bo_get_plane_offset(bo, plane);
+ 		hnd->sizes[plane] = drv_bo_get_plane_size(bo, plane);
+ 	}
+ 
++#endif
+ 	hnd->reserved_region_size = 0;
+ 	if (descriptor->enable_metadata_fd) {
+ 		hnd->reserved_region_size =
+@@ -318,7 +419,7 @@ int32_t cros_gralloc_driver::allocate(const struct cros_gralloc_buffer_descripto
+ 		if (ret < 0)
+ 			goto destroy_hnd;
+ 
+-		hnd->fds[hnd->num_planes] = ret;
++		hnd->fds[cros_gralloc_metadata_fd_index(hnd)] = ret;
+ 	}
+ 
+ 	static std::atomic<uint32_t> next_buffer_id{ 1 };
+@@ -335,6 +436,41 @@ int32_t cros_gralloc_driver::allocate(const struct cros_gralloc_buffer_descripto
+ 	hnd->droid_format = descriptor->droid_format;
+ 	hnd->usage = descriptor->droid_usage;
+ 	hnd->total_size = hnd->reserved_region_size + drv_bo_get_total_size(bo);
++#ifdef MT6580_UTGARD_HANDLE
++ hnd->stock_magic = 0x03141592;
++ hnd->stock_flags = 4;
++ hnd->stock_usage = descriptor->droid_usage;
++ hnd->stock_producer_usage = descriptor->droid_usage;
++ /* A dumb BO can have rows padded beyond logical height (tile alignment).
++  * Exported size is the real DMA-BUF allocation, including kernel padding;
++  * never describe that padding as another visible screen row. */
++ hnd->sizes[0] = drv_bo_get_total_size(bo);
++ hnd->stock_size = hnd->sizes[0];
++ hnd->stock_allocation_height = yv12 ? hnd->height : hnd->sizes[0] / hnd->strides[0];
++ hnd->stock_width = hnd->width;
++ hnd->stock_height = hnd->height;
++ switch (hnd->format) {
++ case DRM_FORMAT_ABGR8888: hnd->stock_format = HAL_PIXEL_FORMAT_RGBA_8888; break;
++ case DRM_FORMAT_XBGR8888: hnd->stock_format = HAL_PIXEL_FORMAT_RGBX_8888; break;
++ case DRM_FORMAT_ARGB8888: hnd->stock_format = HAL_PIXEL_FORMAT_BGRA_8888; break;
++ case DRM_FORMAT_XRGB8888: hnd->stock_format = HAL_PIXEL_FORMAT_BGRA_8888; break;
++ case DRM_FORMAT_RGB565: hnd->stock_format = HAL_PIXEL_FORMAT_RGB_565; break;
++ case DRM_FORMAT_BGR888: hnd->stock_format = HAL_PIXEL_FORMAT_RGB_888; break;
++ default: hnd->stock_format = hnd->droid_format; break;
++ }
++ hnd->stock_pixel_stride = hnd->pixel_stride;
++ hnd->stock_lock_state = 0x40000000;
++ {
++  void *address = mmap(nullptr, hnd->sizes[0], PROT_READ | PROT_WRITE, MAP_SHARED,
++                       hnd->fds[1], 0);
++  if (address == MAP_FAILED) { ret = -errno; goto destroy_hnd; }
++  stock_mapping = std::shared_ptr<void>(address, [size = hnd->sizes[0]](void *p) {
++   munmap(p, size);
++  });
++  hnd->stock_cpu_base = reinterpret_cast<uintptr_t>(address);
++  hnd->stock_pid = getpid();
++ }
++#endif
+ 
+ 	buffer = cros_gralloc_buffer::create(bo, hnd);
+ 	if (!buffer) {
+@@ -358,6 +494,9 @@ int32_t cros_gralloc_driver::allocate(const struct cros_gralloc_buffer_descripto
+ 			.buffer = buffer.get(),
+ 			.refcount = 1,
+ 		};
++#ifdef MT6580_UTGARD_HANDLE
++  hnd_info.stock_mapping = std::move(stock_mapping);
++#endif
+ 		handles_.emplace(hnd, hnd_info);
+ 		buffers_.emplace(hnd->id, std::move(buffer));
+ 	}
+@@ -400,6 +539,28 @@ int32_t cros_gralloc_driver::retain(buffer_handle_t handle)
+ 		return 0;
+ 	}
+ 
++#ifdef MT6580_UTGARD_HANDLE
++ /* Never trust producer virtual addresses/PIDs carried over Binder. This
++  * mapping belongs to this imported native_handle and its retain lifetime. */
++ if (hnd->format == DRM_FORMAT_YVU420_ANDROID) {
++  if (hnd->reserved_region_size < sizeof(cros_gralloc_buffer_metadata))
++   return -EINVAL;
++  struct stat image_stat, metadata_stat;
++  if (fstat(hnd->fds[1], &image_stat) || fstat(hnd->fds[0], &metadata_stat))
++   return -errno;
++  if (image_stat.st_size < 0 || metadata_stat.st_size < 0 ||
++      static_cast<uint64_t>(image_stat.st_size) < hnd->sizes[0] ||
++      static_cast<uint64_t>(metadata_stat.st_size) < hnd->reserved_region_size)
++   return -EINVAL;
++ }
++ void *stock_addr = mmap(nullptr, hnd->sizes[0], PROT_READ | PROT_WRITE,
++                         MAP_SHARED, hnd->fds[1], 0);
++ if (stock_addr == MAP_FAILED)
++  return -errno;
++ std::shared_ptr<void> stock_mapping(stock_addr, [size = hnd->sizes[0]](void *p) {
++  munmap(p, size);
++ });
++#endif
+ 	uint32_t id = hnd->id;
+ 
+ 	cros_gralloc_buffer *buffer = nullptr;
+@@ -423,9 +584,14 @@ int32_t cros_gralloc_driver::retain(buffer_handle_t handle)
+ 			.tiling = hnd->tiling,
+ 			.use_flags = hnd->use_flags,
+ 		};
+-		memcpy(data.fds, hnd->fds, sizeof(data.fds));
+-		memcpy(data.strides, hnd->strides, sizeof(data.strides));
+-		memcpy(data.offsets, hnd->offsets, sizeof(data.offsets));
++		for (uint32_t plane = 0; plane < hnd->num_planes; plane++) {
++   data.fds[plane] = hnd->fds[cros_gralloc_plane_fd_index(plane)];
++   cros_gralloc_plane_layout layout;
++   if (!cros_gralloc_get_plane_layout(hnd, plane, &layout))
++    return -EINVAL;
++   data.strides[plane] = layout.stride;
++   data.offsets[plane] = layout.offset;
++  }
+ 
+ 		struct bo *bo = drv_bo_import(drv_.get(), &data);
+ 		if (!bo)
+@@ -444,6 +610,14 @@ int32_t cros_gralloc_driver::retain(buffer_handle_t handle)
+ 		.buffer = buffer,
+ 		.refcount = 1,
+ 	};
++#ifdef MT6580_UTGARD_HANDLE
++ hnd_info.stock_mapping = std::move(stock_mapping);
++ auto mutable_hnd = const_cast<cros_gralloc_handle *>(hnd);
++ mutable_hnd->stock_cpu_base = reinterpret_cast<uintptr_t>(stock_addr);
++ mutable_hnd->stock_pid = getpid();
++ mutable_hnd->stock_lock_state = 0x40000000;
++ mutable_hnd->stock_write_usage = 0;
++#endif
+ 	handles_.emplace(hnd, hnd_info);
+ 	return 0;
+ }
+@@ -464,8 +638,25 @@ int32_t cros_gralloc_driver::release(buffer_handle_t handle)
+ 		return -EINVAL;
+ 	}
+ 
+-	if (!--handles_[hnd].refcount)
++	if (!--handles_[hnd].refcount) {
++#ifdef MT6580_UTGARD_HANDLE
++  auto &info = handles_[hnd];
++  if (info.legacy_sync_flags) {
++   struct dma_buf_sync sync = { .flags = info.legacy_sync_flags | DMA_BUF_SYNC_END };
++   if (ioctl(hnd->fds[1], DMA_BUF_IOCTL_SYNC, &sync)) {
++    /* release must finish cleanup: the mapper closes/deletes its native
++     * handle only when this succeeds. Report the real sync failure in logs
++     * instead of leaving a dead imported handle and its FDs behind. */
++    ALOGE("Final release: DMA_BUF_SYNC_END failed: %s; releasing handle anyway",
++          strerror(errno));
++   }
++  }
++  auto mutable_hnd = const_cast<cros_gralloc_handle *>(hnd);
++  mutable_hnd->stock_cpu_base = 0;
++  mutable_hnd->stock_pid = 0;
++#endif
+ 		handles_.erase(hnd);
++ }
+ 
+ 	if (buffer->decrease_refcount() == 0) {
+ 		buffers_.erase(buffer->get_id());
+@@ -655,3 +846,47 @@ void cros_gralloc_driver::with_each_buffer(
+ 	for (const auto &pair : buffers_)
+ 		function(pair.second.get());
+ }
++
++#ifdef MT6580_UTGARD_HANDLE
++/* Old Mali uses gralloc0 lock for GPU access as well as CPU access. Modern
++ * IMapper lock keeps its original CPU-only contract above. */
++int32_t cros_gralloc_driver::legacy_lock(buffer_handle_t handle, uint32_t flags, void **address)
++{
++ std::lock_guard<std::mutex> lock(mutex_);
++ auto hnd = cros_gralloc_convert_handle(handle);
++ auto it = handles_.find(hnd);
++ if (!hnd || it == handles_.end() || !it->second.stock_mapping || !address)
++  return -EINVAL;
++ auto &info = it->second;
++ if (info.legacy_locked)
++  return -EBUSY;
++ uint64_t sync_flags = 0;
++ if (flags & BO_MAP_READ) sync_flags |= DMA_BUF_SYNC_READ;
++ if (flags & BO_MAP_WRITE) sync_flags |= DMA_BUF_SYNC_WRITE;
++ if (sync_flags) {
++  struct dma_buf_sync sync = { .flags = sync_flags | DMA_BUF_SYNC_START };
++  if (ioctl(hnd->fds[1], DMA_BUF_IOCTL_SYNC, &sync)) return -errno;
++ }
++ info.legacy_sync_flags = sync_flags;
++ info.legacy_locked = true;
++ *address = info.stock_mapping.get();
++ return 0;
++}
++
++int32_t cros_gralloc_driver::legacy_unlock(buffer_handle_t handle)
++{
++ std::lock_guard<std::mutex> lock(mutex_);
++ auto hnd = cros_gralloc_convert_handle(handle);
++ auto it = handles_.find(hnd);
++ if (!hnd || it == handles_.end() || !it->second.legacy_locked)
++  return -EINVAL;
++ auto &info = it->second;
++ if (info.legacy_sync_flags) {
++  struct dma_buf_sync sync = { .flags = info.legacy_sync_flags | DMA_BUF_SYNC_END };
++  if (ioctl(hnd->fds[1], DMA_BUF_IOCTL_SYNC, &sync)) return -errno;
++ }
++ info.legacy_locked = false;
++ info.legacy_sync_flags = 0;
++ return 0;
++}
++#endif
+diff --git a/cros_gralloc/cros_gralloc_driver.h b/cros_gralloc/cros_gralloc_driver.h
+index 4e1fdf2..b3c64f4 100644
+--- a/cros_gralloc/cros_gralloc_driver.h
++++ b/cros_gralloc/cros_gralloc_driver.h
+@@ -25,6 +25,7 @@ class cros_gralloc_driver
+ 	~cros_gralloc_driver();
+ 
+ 	static std::shared_ptr<cros_gralloc_driver> get_instance();
++	static std::shared_ptr<cros_gralloc_driver> get_allocation_instance();
+ 	bool is_supported(const struct cros_gralloc_buffer_descriptor *descriptor);
+ 	int32_t allocate(const struct cros_gralloc_buffer_descriptor *descriptor,
+ 			 native_handle_t **out_handle);
+@@ -36,6 +37,10 @@ class cros_gralloc_driver
+ 		     const struct rectangle *rect, uint32_t map_flags,
+ 		     uint8_t *addr[DRV_MAX_PLANES]);
+ 	int32_t unlock(buffer_handle_t handle, int32_t *release_fence);
++#ifdef MT6580_UTGARD_HANDLE
++ int32_t legacy_lock(buffer_handle_t handle, uint32_t map_flags, void **address);
++ int32_t legacy_unlock(buffer_handle_t handle);
++#endif
+ 
+ 	int32_t invalidate(buffer_handle_t handle);
+ 	int32_t flush(buffer_handle_t handle);
+@@ -51,7 +56,8 @@ class cros_gralloc_driver
+ 	void with_each_buffer(const std::function<void(cros_gralloc_buffer *)> &function);
+ 
+       private:
+-	cros_gralloc_driver();
++	explicit cros_gralloc_driver(bool require_allocation);
++	static std::shared_ptr<cros_gralloc_driver> get_instance_for_usage(bool require_allocation);
+ 	bool is_initialized();
+ 	cros_gralloc_buffer *get_buffer(cros_gralloc_handle_t hnd);
+ 	bool
+@@ -76,6 +82,11 @@ class cros_gralloc_driver
+ 
+ 		/* The handle's refcount as a handle can be imported multiple times.*/
+ 		int32_t refcount = 1;
++#ifdef MT6580_UTGARD_HANDLE
++  std::shared_ptr<void> stock_mapping;
++  uint64_t legacy_sync_flags = 0;
++  bool legacy_locked = false;
++#endif
+ 	};
+ 
+ 	std::mutex mutex_;
+diff --git a/cros_gralloc/cros_gralloc_handle.h b/cros_gralloc/cros_gralloc_handle.h
+index 167972e..9a881a5 100644
+--- a/cros_gralloc/cros_gralloc_handle.h
++++ b/cros_gralloc/cros_gralloc_handle.h
+@@ -8,11 +8,41 @@
+ #define CROS_GRALLOC_HANDLE_H
+ 
+ #include <cstdint>
++#include <cstddef>
+ #include <cutils/native_handle.h>
+ 
+ #define DRV_MAX_PLANES 4
+ #define DRV_MAX_FDS (DRV_MAX_PLANES + 1)
+ 
++#ifdef MT6580_UTGARD_HANDLE
++/* Exact stock ARM32 wire ABI. No native pointers may be trusted after IPC.
++ * A single image DMA-BUF may contain three YV12 planes. The array views
++ * overlap stock geometry/usage words: only index zero is stored on the wire.
++ * Other plane descriptors are recovered by the checked layout helpers.
++ */
++struct cros_gralloc_handle : public native_handle_t {
++ int32_t fds[2]; /* fd0: modern metadata; fd1: image DMA-BUF */
++ union {
++  uint32_t strides[4];
++  struct { uint32_t _stride; uint32_t offsets[4]; };
++  struct { uint32_t _geometry_pad[2]; uint32_t width, height; int32_t droid_format;
++           uint32_t pixel_stride, stock_allocation_height, id, tiling; };
++ };
++ union {
++  uint32_t sizes[4];
++  struct { uint32_t _size; uint32_t num_planes; int64_t usage; uint64_t stock_producer_usage; };
++ };
++ uint32_t stock_magic, stock_flags, stock_usage, stock_size;
++ uint32_t stock_width, stock_height, stock_format, stock_pixel_stride;
++ uint32_t stock_cpu_base, format, stock_lock_state, stock_write_usage;
++ int32_t stock_pid;
++ uint32_t magic;
++ uint64_t format_modifier, use_flags, reserved_region_size, total_size;
++} __attribute__((packed));
++static_assert(sizeof(cros_gralloc_handle) == 168, "Mali stock handle ABI");
++/* GCC/Clang warn offsetof on native_handle inheritance; the fixed wire layout
++ * is additionally checked by the standalone layout verification program. */
++#else
+ struct cros_gralloc_handle : public native_handle_t {
+ 	/*
+ 	 * File descriptors must immediately follow the native_handle_t base and used file
+@@ -42,6 +72,24 @@ struct cros_gralloc_handle : public native_handle_t {
+ 	uint64_t total_size; /* Total allocation size */
+ } __attribute__((packed));
+ 
++#endif
++
+ typedef const struct cros_gralloc_handle *cros_gralloc_handle_t;
++static inline uint32_t cros_gralloc_plane_fd_index(uint32_t plane) {
++#ifdef MT6580_UTGARD_HANDLE
++ (void)plane;
++ return 1;
++#else
++ return plane;
++#endif
++}
++static inline uint32_t cros_gralloc_metadata_fd_index(cros_gralloc_handle_t hnd) {
++#ifdef MT6580_UTGARD_HANDLE
++ (void)hnd;
++ return 0;
++#else
++ return hnd->num_planes;
++#endif
++}
+ 
+ #endif
+diff --git a/cros_gralloc/cros_gralloc_helpers.cc b/cros_gralloc/cros_gralloc_helpers.cc
+index b18277c..c71ad8f 100644
+--- a/cros_gralloc/cros_gralloc_helpers.cc
++++ b/cros_gralloc/cros_gralloc_helpers.cc
+@@ -183,9 +183,60 @@ uint32_t cros_gralloc_convert_map_usage(uint64_t usage)
+ 	return map_flags;
+ }
+ 
++#ifdef MT6580_UTGARD_HANDLE
++bool cros_gralloc_yv12_layout(uint32_t width, uint32_t height, uint32_t ystride,
++                            uint32_t allocation_size,
++                            cros_gralloc_plane_layout planes[3])
++{
++    if (!planes || !width || !height || (width & 1) || (height & 1) ||
++        ystride < width || ystride % 32 || !allocation_size)
++        return false;
++    const uint64_t cstride = ((static_cast<uint64_t>(ystride) / 2 + 15) / 16) * 16;
++    const uint64_t ysize = static_cast<uint64_t>(ystride) * height;
++    const uint64_t csize = cstride * (height / 2);
++    if (ysize > UINT32_MAX || csize > UINT32_MAX)
++        return false;
++    const uint64_t required = ysize + 2 * csize;
++    if (required > allocation_size || required > UINT32_MAX)
++        return false;
++    planes[0] = {ystride, 0, static_cast<uint32_t>(ysize)};
++    planes[1] = {static_cast<uint32_t>(cstride), static_cast<uint32_t>(ysize),
++                 static_cast<uint32_t>(csize)};
++    planes[2] = {static_cast<uint32_t>(cstride), static_cast<uint32_t>(ysize + csize),
++                 static_cast<uint32_t>(csize)};
++    return true;
++}
++#endif
++
++bool cros_gralloc_get_plane_layout(cros_gralloc_handle_t hnd, uint32_t plane,
++                                   cros_gralloc_plane_layout *layout)
++{
++    if (!hnd || !layout || plane >= hnd->num_planes || plane >= DRV_MAX_PLANES)
++        return false;
++#ifdef MT6580_UTGARD_HANDLE
++    if (hnd->format == DRM_FORMAT_YVU420_ANDROID) {
++        cros_gralloc_plane_layout planes[3];
++        if (hnd->num_planes != 3 ||
++            !cros_gralloc_yv12_layout(hnd->width, hnd->height, hnd->strides[0],
++                                      hnd->sizes[0], planes))
++            return false;
++        *layout = planes[plane];
++        return true;
++    }
++    if (hnd->num_planes != 1 || plane != 0)
++        return false;
++#endif
++    *layout = {hnd->strides[plane], hnd->offsets[plane], hnd->sizes[plane]};
++    return true;
++}
++
+ cros_gralloc_handle_t cros_gralloc_convert_handle(buffer_handle_t handle)
+ {
+-	if (sizeof(native_handle_t) + (sizeof(int) * (handle->numFds + handle->numInts)) !=
++	if (!handle || handle->version != sizeof(native_handle_t) ||
++            handle->numFds < 0 || handle->numInts < 0)
++		return nullptr;
++
++	if (sizeof(native_handle_t) + (sizeof(int) * (static_cast<uint64_t>(handle->numFds) + handle->numInts)) !=
+ 	    sizeof(struct cros_gralloc_handle))
+ 		return nullptr;
+ 
+@@ -193,11 +244,39 @@ cros_gralloc_handle_t cros_gralloc_convert_handle(buffer_handle_t handle)
+ 	if (!hnd || hnd->magic != cros_gralloc_magic)
+ 		return nullptr;
+ 
++#ifdef MT6580_UTGARD_HANDLE
++ if (hnd->numFds != 2 || hnd->numInts != 37 ||
++     (hnd->num_planes != 1 && hnd->num_planes != 3) ||
++     !hnd->reserved_region_size || hnd->fds[0] < 0 || hnd->fds[1] < 0 ||
++     hnd->stock_magic != 0x03141592 || hnd->stock_flags != 4 ||
++     hnd->format_modifier != 0 || !hnd->sizes[0] || hnd->offsets[0] != 0)
++  return nullptr;
++ if (hnd->format == DRM_FORMAT_YVU420_ANDROID) {
++  cros_gralloc_plane_layout planes[3];
++  if (hnd->num_planes != 3 || hnd->droid_format != HAL_PIXEL_FORMAT_YV12 ||
++      hnd->tiling != 0 ||
++      !cros_gralloc_yv12_layout(hnd->width, hnd->height, hnd->strides[0],
++                                hnd->sizes[0], planes) ||
++      hnd->stock_size != hnd->sizes[0] || hnd->stock_width != hnd->width ||
++      hnd->stock_height != hnd->height || hnd->stock_format != HAL_PIXEL_FORMAT_YV12 ||
++      hnd->stock_pixel_stride != hnd->strides[0] ||
++      hnd->pixel_stride != hnd->strides[0] ||
++      hnd->stock_allocation_height != hnd->height ||
++      hnd->reserved_region_size > SIZE_MAX ||
++      hnd->total_size != hnd->reserved_region_size + hnd->sizes[0] ||
++      hnd->total_size < hnd->reserved_region_size)
++   return nullptr;
++ } else if (hnd->num_planes != 1) {
++  return nullptr;
++ }
++#else
+ 	// if hnd->reserved_region_size == 0, handle->numFds is hnd->num_planes
+ 	// if hnd->reserved_region_size > 0, handle->numFds is hnd->num_planes + 1
+ 	if ((uint32_t)handle->numFds != hnd->num_planes + (hnd->reserved_region_size > 0))
+ 		return nullptr;
+ 
++#endif
++
+ 	return hnd;
+ }
+ 
+diff --git a/cros_gralloc/cros_gralloc_helpers.h b/cros_gralloc/cros_gralloc_helpers.h
+index ba024d7..63f297f 100644
+--- a/cros_gralloc/cros_gralloc_helpers.h
++++ b/cros_gralloc/cros_gralloc_helpers.h
+@@ -66,6 +66,20 @@ uint32_t cros_gralloc_convert_map_usage(uint64_t usage);
+ 
+ cros_gralloc_handle_t cros_gralloc_convert_handle(buffer_handle_t handle);
+ 
++// Physical plane order follows DRM YVU420: Y, Cr, Cb. All share one image FD.
++struct cros_gralloc_plane_layout {
++    uint32_t stride;
++    uint32_t offset;
++    uint32_t size;
++};
++#ifdef MT6580_UTGARD_HANDLE
++bool cros_gralloc_yv12_layout(uint32_t width, uint32_t height, uint32_t ystride,
++                            uint32_t allocation_size,
++                            cros_gralloc_plane_layout planes[3]);
++#endif
++bool cros_gralloc_get_plane_layout(cros_gralloc_handle_t hnd, uint32_t plane,
++                                   cros_gralloc_plane_layout *layout);
++
+ int32_t cros_gralloc_sync_wait(int32_t fence, bool close_fence);
+ 
+ std::string get_drm_format_string(uint32_t drm_format);
+diff --git a/cros_gralloc/gralloc0/gralloc0.cc b/cros_gralloc/gralloc0/gralloc0.cc
+index 8f97b21..3de33e1 100644
+--- a/cros_gralloc/gralloc0/gralloc0.cc
++++ b/cros_gralloc/gralloc0/gralloc0.cc
+@@ -146,7 +146,8 @@ static int gralloc0_init(struct gralloc0_module *mod, bool initialize_alloc)
+ 	if (mod->initialized)
+ 		return 0;
+ 
+-	mod->driver = cros_gralloc_driver::get_instance();
++	mod->driver = initialize_alloc ? cros_gralloc_driver::get_allocation_instance()
++				       : cros_gralloc_driver::get_instance();
+ 	if (!mod->driver)
+ 		return -ENODEV;
+ 
+@@ -235,8 +236,7 @@ static int gralloc0_unlock(struct gralloc_module_t const *module, buffer_handle_
+ 		return -EINVAL;
+ 	}
+ 
+-	auto mod = (struct gralloc0_module const *)module;
+-	ret = mod->driver->unlock(handle, &fence_fd);
++	ret = module->unlockAsync(module, handle, &fence_fd);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -336,7 +336,7 @@ static int gralloc0_perform(struct gralloc_module_t const *module, int op, ...)
+ 		info->drm_fourcc = drv_get_standard_fourcc(hnd->format);
+ 		info->num_fds = hnd->num_planes;
+ 		for (int i = 0; i < info->num_fds; i++)
+-			info->fds[i] = hnd->fds[i];
++			info->fds[i] = hnd->fds[cros_gralloc_plane_fd_index(i)];
+ 
+ 		ret = mod->driver->resource_info(handle, strides, offsets, &format_modifier);
+ 		if (ret)
+@@ -394,10 +394,10 @@ static int gralloc0_lock_async(struct gralloc_module_t const *module, buffer_han
+ {
+ 	int32_t ret;
+ 	uint32_t map_flags;
+-	uint8_t *addr[DRV_MAX_PLANES];
++	[[maybe_unused]] uint8_t *addr[DRV_MAX_PLANES];
+ 	auto const_module = reinterpret_cast<const struct gralloc0_module *>(module);
+ 	auto mod = const_cast<struct gralloc0_module *>(const_module);
+-	struct rectangle rect = { .x = static_cast<uint32_t>(l),
++	[[maybe_unused]] struct rectangle rect = { .x = static_cast<uint32_t>(l),
+ 				  .y = static_cast<uint32_t>(t),
+ 				  .width = static_cast<uint32_t>(w),
+ 				  .height = static_cast<uint32_t>(h) };
+@@ -429,9 +429,15 @@ static int gralloc0_lock_async(struct gralloc_module_t const *module, buffer_han
+ 	assert(h >= 0);
+ 
+ 	map_flags = cros_gralloc_convert_map_usage(static_cast<uint64_t>(usage));
++#ifdef MT6580_UTGARD_HANDLE
++ ret = cros_gralloc_sync_wait(fence_fd, true);
++ if (ret) return ret;
++ return mod->driver->legacy_lock(handle, map_flags, vaddr);
++#else
+ 	ret = mod->driver->lock(handle, fence_fd, true, &rect, map_flags, addr);
+ 	*vaddr = addr[0];
+ 	return ret;
++#endif
+ }
+ 
+ static int gralloc0_unlock_async(struct gralloc_module_t const *module, buffer_handle_t handle,
+@@ -444,7 +450,15 @@ static int gralloc0_unlock_async(struct gralloc_module_t const *module, buffer_h
+ 		return -EINVAL;
+ 	}
+ 
++#ifdef MT6580_UTGARD_HANDLE
++ if (fence_fd) *fence_fd = -1;
++ /* Old Mali calls unlock even when its preceding lock failed. */
++ if (!mod || !mod->initialized || !mod->driver)
++  return -ENODEV;
++ return mod->driver->legacy_unlock(handle);
++#else
+ 	return mod->driver->unlock(handle, fence_fd);
++#endif
+ }
+ 
+ static int gralloc0_lock_async_ycbcr(struct gralloc_module_t const *module, buffer_handle_t handle,
+@@ -455,7 +469,9 @@ static int gralloc0_lock_async_ycbcr(struct gralloc_module_t const *module, buff
+ 	uint32_t map_flags;
+ 	uint32_t strides[DRV_MAX_PLANES] = { 0, 0, 0, 0 };
+ 	uint32_t offsets[DRV_MAX_PLANES] = { 0, 0, 0, 0 };
++#ifndef MT6580_UTGARD_HANDLE
+ 	uint64_t format_modifier = 0;
++#endif
+ 	uint8_t *addr[DRV_MAX_PLANES] = { nullptr, nullptr, nullptr, nullptr };
+ 	auto const_module = reinterpret_cast<const struct gralloc0_module *>(module);
+ 	auto mod = const_cast<struct gralloc0_module *>(const_module);
+@@ -486,16 +502,51 @@ static int gralloc0_lock_async_ycbcr(struct gralloc_module_t const *module, buff
+ 		return -EINVAL;
+ 	}
+ 
++#ifndef MT6580_UTGARD_HANDLE
+ 	assert(l >= 0);
+ 	assert(t >= 0);
+ 	assert(w >= 0);
+ 	assert(h >= 0);
++#endif
+ 
+ 	map_flags = cros_gralloc_convert_map_usage(static_cast<uint64_t>(usage));
++#ifdef MT6580_UTGARD_HANDLE
++ // Old Mali's matching unlock always uses legacy_unlock. Use the same
++ // ownership/cache path for YCbCr rather than leaving a modern lock behind.
++ ret = cros_gralloc_sync_wait(fence_fd, true);
++ if (ret) return ret;
++ if (!ycbcr || hnd->format != DRM_FORMAT_YVU420_ANDROID || l < 0 || t < 0 ||
++     w < 0 || h < 0 || static_cast<uint64_t>(rect.x) + rect.width > hnd->width ||
++     static_cast<uint64_t>(rect.y) + rect.height > hnd->height)
++  return -EINVAL;
++ for (uint32_t plane = 0; plane < hnd->num_planes; ++plane) {
++  cros_gralloc_plane_layout layout;
++  if (!cros_gralloc_get_plane_layout(hnd, plane, &layout)) return -EINVAL;
++  strides[plane] = layout.stride;
++  offsets[plane] = layout.offset;
++ }
++ void *base = nullptr;
++ ret = mod->driver->legacy_lock(handle, map_flags, &base);
++ if (ret) return ret;
++ for (uint32_t plane = 0; plane < hnd->num_planes; ++plane)
++  addr[plane] = map_flags ? static_cast<uint8_t *>(base) + offsets[plane] :
++      reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(offsets[plane]));
++ memset(ycbcr, 0, sizeof(*ycbcr));
++#else
+ 	ret = mod->driver->lock(handle, fence_fd, true, &rect, map_flags, addr);
+ 	if (ret)
+ 		return ret;
+ 
++ if (map_flags) {
++  for (uint32_t plane = 0; plane < hnd->num_planes; ++plane) {
++   cros_gralloc_plane_layout layout;
++   if (!cros_gralloc_get_plane_layout(hnd, plane, &layout)) {
++    mod->driver->unlock(handle, &fence_fd);
++    return -EINVAL;
++   }
++   strides[plane] = layout.stride;
++  }
++ }
+ 	if (!map_flags) {
+ 		ret = mod->driver->resource_info(handle, strides, offsets, &format_modifier);
+ 		if (ret)
+@@ -506,13 +557,14 @@ static int gralloc0_lock_async_ycbcr(struct gralloc_module_t const *module, buff
+ 			    reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(offsets[plane]));
+ 	}
+ 
++#endif
+ 	switch (hnd->format) {
+ 	case DRM_FORMAT_NV12:
+ 		ycbcr->y = addr[0];
+ 		ycbcr->cb = addr[1];
+ 		ycbcr->cr = addr[1] + 1;
+-		ycbcr->ystride = (!map_flags) ? strides[0] : hnd->strides[0];
+-		ycbcr->cstride = (!map_flags) ? strides[1] : hnd->strides[1];
++		ycbcr->ystride = strides[0];
++		ycbcr->cstride = strides[1];
+ 		ycbcr->chroma_step = 2;
+ 		break;
+ 	case DRM_FORMAT_YVU420:
+@@ -520,8 +572,8 @@ static int gralloc0_lock_async_ycbcr(struct gralloc_module_t const *module, buff
+ 		ycbcr->y = addr[0];
+ 		ycbcr->cb = addr[2];
+ 		ycbcr->cr = addr[1];
+-		ycbcr->ystride = (!map_flags) ? strides[0] : hnd->strides[0];
+-		ycbcr->cstride = (!map_flags) ? strides[1] : hnd->strides[1];
++		ycbcr->ystride = strides[0];
++		ycbcr->cstride = strides[1];
+ 		ycbcr->chroma_step = 1;
+ 		break;
+ 	default:
+diff --git a/cros_gralloc/gralloc4/CrosGralloc4Allocator.cc b/cros_gralloc/gralloc4/CrosGralloc4Allocator.cc
+index 852df88..59ebff6 100644
+--- a/cros_gralloc/gralloc4/CrosGralloc4Allocator.cc
++++ b/cros_gralloc/gralloc4/CrosGralloc4Allocator.cc
+@@ -26,7 +26,7 @@ using BufferDescriptorInfo =
+         android::hardware::graphics::mapper::V4_0::IMapper::BufferDescriptorInfo;
+ 
+ Error CrosGralloc4Allocator::init() {
+-    mDriver = cros_gralloc_driver::get_instance();
++    mDriver = cros_gralloc_driver::get_allocation_instance();
+     return mDriver ? Error::NONE : Error::NO_RESOURCES;
+ }
+ 
+diff --git a/drv.c b/drv.c
+index b74ed99..ababf0d 100644
+--- a/drv.c
++++ b/drv.c
+@@ -48,6 +48,7 @@ extern const struct backend backend_vc4;
+ extern const struct backend backend_evdi;
+ extern const struct backend backend_marvell;
+ extern const struct backend backend_mediatek;
++extern const struct backend backend_lima;
+ extern const struct backend backend_meson;
+ extern const struct backend backend_nouveau;
+ extern const struct backend backend_komeda;
+@@ -80,7 +81,7 @@ static const struct backend *drv_backend_list[] = {
+ 	&backend_evdi,	    &backend_komeda,	&backend_marvell, &backend_mediatek,
+ 	&backend_meson,	    &backend_nouveau,	&backend_radeon,  &backend_rockchip,
+ 	&backend_sun4i_drm, &backend_synaptics, &backend_udl,	  &backend_virtgpu,
+-	&backend_vkms,	    &backend_mock
++	&backend_vkms,	    &backend_mock, &backend_lima
+ };
+ 
+ void drv_preload(bool load)
+diff --git a/dumb_driver.c b/dumb_driver.c
+index 98c9ba7..a813c69 100644
+--- a/dumb_driver.c
++++ b/dumb_driver.c
+@@ -5,6 +5,9 @@
+  */
+ 
+ #include <errno.h>
++#include <drm/lima_drm.h>
++#include <sys/mman.h>
++#include <xf86drm.h>
+ 
+ #include "drv_helpers.h"
+ #include "drv_priv.h"
+@@ -49,6 +52,11 @@ static int dumb_driver_init(struct driver *drv)
+ 			       BO_USE_HW_VIDEO_ENCODER | BO_USE_HW_VIDEO_DECODER |
+ 				   BO_USE_CAMERA_READ | BO_USE_CAMERA_WRITE);
+ 	drv_modify_combination(drv, DRM_FORMAT_NV21, &LINEAR_METADATA, BO_USE_HW_VIDEO_ENCODER);
++#ifdef MT6580_UTGARD_HANDLE
++ // Codec2 writes decoded planar YV12; display composition still uses textures.
++ drv_modify_combination(drv, DRM_FORMAT_YVU420_ANDROID, &LINEAR_METADATA,
++                        BO_USE_HW_VIDEO_DECODER);
++#endif
+ 
+ 	return drv_modify_linear_combinations(drv);
+ }
+@@ -82,3 +90,32 @@ INIT_DUMB_DRIVER(rockchip)
+ #ifndef DRV_MEDIATEK
+ INIT_DUMB_DRIVER(mediatek)
+ #endif
++
++/* Applications import KMS-allocated linear buffers through Lima's render node.
++ * Allocation stays on the KMS device, which provides contiguous scanout memory.
++ */
++static void *lima_import_bo_map(struct bo *bo, struct vma *vma, uint32_t map_flags)
++{
++	struct drm_lima_gem_info info = { .handle = bo->handle.u32 };
++	int prot = 0;
++
++	if (map_flags & BO_MAP_READ)
++		prot |= PROT_READ;
++	if (map_flags & BO_MAP_WRITE)
++		prot |= PROT_WRITE;
++	if (drmIoctl(drv_get_fd(bo->drv), DRM_IOCTL_LIMA_GEM_INFO, &info))
++		return MAP_FAILED;
++	vma->length = bo->meta.total_size;
++	return mmap(NULL, vma->length, prot, MAP_SHARED, drv_get_fd(bo->drv), info.offset);
++}
++
++const struct backend backend_lima = {
++	.name = "lima",
++	.init = dumb_driver_init,
++	.bo_destroy = drv_gem_bo_destroy,
++	.bo_import = drv_prime_bo_import,
++	.bo_export = drv_prime_bo_export,
++	.bo_map = lima_import_bo_map,
++	.bo_unmap = drv_bo_munmap,
++	.resolve_format_and_use_flags = drv_resolve_format_and_use_flags_helper,
++};
