@@ -31,6 +31,10 @@ PRODUCT_BUILD_CACHE_IMAGE := false
 PRODUCT_BUILD_VENDOR_IMAGE := true
 USE_SOONG_DEFINED_SYSTEM_IMAGE := false
 
+# Fit the full system in the 1280 MiB ext4 partition with room for adb remount.
+# ART can compile SystemUI from the APK on the device.
+$(call add-product-dex-preopt-module-config,SystemUI,disable)
+
 # Load the inline network BPF programs on the native ARMv7 debug port.
 $(call soong_config_set,jiabo_z1,native_arm32_kernel,true)
 

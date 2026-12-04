@@ -14,10 +14,6 @@ on fs
 on late-fs
     mount_all /vendor/etc/fstab.mt6572 --late
 
-on post-fs-data && property:ro.debuggable=1
-    mkdir /data/vendor/z1_overlayfs 0755 root root
-    mount none /data/vendor/z1_overlayfs /mnt/scratch bind
-
 on post-fs-data
     mkdir /config/usb_gadget/g1
     write /config/usb_gadget/g1/idVendor 0x18d1
