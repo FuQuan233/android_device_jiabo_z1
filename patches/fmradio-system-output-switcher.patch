@@ -1,0 +1,474 @@
+diff --git a/res/menu/fm_action_bar.xml b/res/menu/fm_action_bar.xml
+index 492ad66..1bdf39e 100644
+--- a/res/menu/fm_action_bar.xml
++++ b/res/menu/fm_action_bar.xml
+@@ -24,16 +24,8 @@
+     <item android:id="@+id/fm_headset"
+           android:showAsAction ="always"
+           android:icon="@drawable/btn_fm_headset_selector"
+-          android:enabled="true">
+-          <menu>
+-              <item android:id="@+id/earphone_menu"
+-                    android:title="@string/optmenu_earphone"
+-                    android:enabled="true"/>
+-              <item android:id="@+id/speaker_menu"
+-                    android:title="@string/optmenu_speaker"
+-                    android:enabled="true"/>
+-          </menu>
+-    </item>
++          android:title="@string/optmenu_earphone"
++          android:enabled="true"/>
+     <item
+         android:id="@+id/fm_start_record"
+         android:showAsAction ="never"
+diff --git a/src/com/android/fmradio/FmListener.java b/src/com/android/fmradio/FmListener.java
+index e060c52..b01a713 100644
+--- a/src/com/android/fmradio/FmListener.java
++++ b/src/com/android/fmradio/FmListener.java
+@@ -44,8 +44,8 @@ public interface FmListener {
+     // FM record mode change
+     int LISTEN_RECORDMODE_CHANGED = 0x00100111; // 4018849
+
+-    // FM Record state changed
+-    int LISTEN_SPEAKER_MODE_CHANGED = 0x00101000; // 1052672
++    // FM playback output changed
++    int LISTEN_OUTPUT_CHANGED = 0x00101000; // 1052672
+
+     // Bundle keys
+     String SWITCH_ANTENNA_VALUE = "switch_antenna_value";
+@@ -69,9 +69,6 @@ public interface FmListener {
+     String KEY_RECORDING_ERROR_TYPE = "key_recording_error_type";
+     String KEY_IS_RECORDING_MODE = "key_is_recording_mode";
+
+-    // For change speaker/earphone mode
+-    String KEY_IS_SPEAKER_MODE = "key_is_speaker_mode";
+-
+     /**
+      * handle message: call back from service to activity
+      */
+diff --git a/src/com/android/fmradio/FmMainActivity.java b/src/com/android/fmradio/FmMainActivity.java
+index 0fab6ec..c362a5b 100644
+--- a/src/com/android/fmradio/FmMainActivity.java
++++ b/src/com/android/fmradio/FmMainActivity.java
+@@ -34,6 +34,7 @@ import android.content.pm.PackageManager;
+ import android.content.res.Resources;
+ import android.database.Cursor;
+ import android.media.AudioManager;
++import android.media.MediaRouter2;
+ import android.net.Uri;
+ import android.os.Bundle;
+ import android.os.Handler;
+@@ -326,9 +327,10 @@ public class FmMainActivity extends Activity implements FmFavoriteEditDialog.Edi
+                     mTextRds.setText(rtString);
+                     break;
+
+-                case FmListener.LISTEN_SPEAKER_MODE_CHANGED:
+-                    bundle = msg.getData();
+-                    boolean isSpeakerMode = bundle.getBoolean(FmListener.KEY_IS_SPEAKER_MODE);
++                case FmListener.LISTEN_OUTPUT_CHANGED:
++                    if (mService != null) {
++                        toggleSpeaker(mService.isSpeakerUsed());
++                    }
+                     break;
+
+                 case FmListener.LISTEN_RECORDSTATE_CHANGED:
+@@ -809,15 +811,12 @@ public class FmMainActivity extends Activity implements FmFavoriteEditDialog.Edi
+                 enterStationList();
+                 break;
+
+-            case R.id.earphone_menu:
+-                setSpeakerPhoneOn(false);
+-                invalidateOptionsMenu();
+-                break;
+-
+-            case R.id.speaker_menu:
+-                setSpeakerPhoneOn(true);
+-                invalidateOptionsMenu();
+-                break;
++            case R.id.fm_headset:
++                if (mService != null) {
++                    MediaRouter2.getInstance(this)
++                            .showSystemOutputSwitcher(mService.getMediaSessionToken());
++                }
++                return true;
+
+             case R.id.fm_start_record:
+                 Intent recordIntent = new Intent(this, FmRecordActivity.class);
+@@ -983,11 +982,6 @@ public class FmMainActivity extends Activity implements FmFavoriteEditDialog.Edi
+         }
+     }
+
+-    private void setSpeakerPhoneOn(boolean isSpeaker) {
+-        mService.setSpeakerPhoneOn(isSpeaker);
+-        toggleSpeaker(isSpeaker);
+-    }
+-
+     /**
+      * Tune a station
+      *
+@@ -1032,8 +1026,7 @@ public class FmMainActivity extends Activity implements FmFavoriteEditDialog.Edi
+             // if power down by other app, should disable station list, over
+             // menu
+             mMenuItemStationlList.setEnabled(enabled);
+-            // If BT headset is in use, need to disable speaker/earphone switching menu.
+-            mMenuItemHeadset.setEnabled(enabled && !mService.isBluetoothHeadsetInUse());
++            mMenuItemHeadset.setEnabled(enabled);
+         }
+     }
+
+diff --git a/src/com/android/fmradio/FmService.java b/src/com/android/fmradio/FmService.java
+index 4025310..87e68c0 100644
+--- a/src/com/android/fmradio/FmService.java
++++ b/src/com/android/fmradio/FmService.java
+@@ -23,8 +23,6 @@ import android.app.NotificationChannel;
+ import android.app.NotificationManager;
+ import android.app.PendingIntent;
+ import android.app.Service;
+-import android.bluetooth.BluetoothAdapter;
+-import android.bluetooth.BluetoothProfile;
+ import android.content.BroadcastReceiver;
+ import android.content.ContentResolver;
+ import android.content.ContentValues;
+@@ -37,6 +35,7 @@ import android.database.Cursor;
+ import android.graphics.Bitmap;
+ import android.media.AudioDevicePort;
+ import android.media.AudioDevicePortConfig;
++import android.media.AudioDeviceInfo;
+ import android.media.AudioFormat;
+ import android.media.AudioManager;
+ import android.media.AudioManager.OnAudioFocusChangeListener;
+@@ -46,6 +45,7 @@ import android.media.AudioPatch;
+ import android.media.AudioPort;
+ import android.media.AudioPortConfig;
+ import android.media.AudioRecord;
++import android.media.AudioRouting;
+ import android.media.AudioSystem;
+ import android.media.AudioTrack;
+ import android.media.MediaRecorder;
+@@ -110,12 +110,6 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+     // ignore audio data
+     private static final int AUDIO_FRAMES_TO_IGNORE_COUNT = 3;
+
+-    // Set audio policy for FM
+-    // should check AUDIO_POLICY_FORCE_FOR_MEDIA in audio_policy.h
+-    private static final int FOR_PROPRIETARY = 1;
+-    // Forced Use value
+-    private int mForcedUseForMedia;
+-
+     // FM recorder
+     FmRecorder mFmRecorder = null;
+     private FMMediaButtonIntentReceiver mMediaButtonIntentReceiver =
+@@ -240,8 +234,6 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+     private boolean mIsSeeking = false;
+     // Record whether searching progress is canceled
+     private boolean mIsStopScanCalled = false;
+-    // Record whether is speaker used
+-    private boolean mIsSpeakerUsed = false;
+     // Record whether device is open
+     private boolean mIsDeviceOpen = false;
+     // Record Power Status
+@@ -394,17 +386,6 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+                     mFmServiceHandler.removeMessages(
+                             FmListener.MSGID_POWERUP_FINISHED);
+                     focusChanged(AudioManager.AUDIOFOCUS_LOSS);
+-
+-                    // Need check to switch to earphone mode for audio will
+-                    // change to AudioSystem.FORCE_NONE
+-                    setForceUse(false);
+-
+-                    // Notify UI change to earphone mode, false means not speaker mode
+-                    Bundle bundle = new Bundle(2);
+-                    bundle.putInt(FmListener.CALLBACK_FLAG,
+-                            FmListener.LISTEN_SPEAKER_MODE_CHANGED);
+-                    bundle.putBoolean(FmListener.KEY_IS_SPEAKER_MODE, false);
+-                    notifyActivityStateChanged(bundle);
+                 }
+
+                 switchAntennaAsync(mValueHeadSetPlug);
+@@ -462,35 +443,12 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         return mAudioManager.isWiredHeadsetOn();
+     }
+
+-    private void setForceUse(boolean isSpeaker) {
+-        mForcedUseForMedia = isSpeaker ? AudioSystem.FORCE_SPEAKER : AudioSystem.FORCE_NONE;
+-        AudioSystem.setForceUse(FOR_PROPRIETARY, mForcedUseForMedia);
+-        mIsSpeakerUsed = isSpeaker;
+-    }
+-
+-    /**
+-     * Set FM audio from speaker or not
+-     *
+-     * @param isSpeaker true if set FM audio from speaker
+-     */
+-    public void setSpeakerPhoneOn(boolean isSpeaker) {
+-        Log.d(TAG, "setSpeakerPhoneOn " + isSpeaker);
+-        setForceUse(isSpeaker);
+-    }
+-
+-    /**
+-     * Check if BT headset is connected
+-     * @return true if current is playing with BT headset
+-     */
+-    public boolean isBluetoothHeadsetInUse() {
+-        BluetoothAdapter btAdapter = BluetoothAdapter.getDefaultAdapter();
+-        int a2dpState = btAdapter.getProfileConnectionState(BluetoothProfile.HEADSET);
+-        return (BluetoothProfile.STATE_CONNECTED == a2dpState
+-                || BluetoothProfile.STATE_CONNECTING == a2dpState);
++    public MediaSession.Token getMediaSessionToken() {
++        return mMediaSession.getSessionToken();
+     }
+
+     private synchronized void startRender() {
+-        Log.d(TAG, "startRender " + AudioSystem.getForceUse(FOR_PROPRIETARY));
++        Log.d(TAG, "startRender");
+
+         exitRenderThread();
+
+@@ -535,6 +493,11 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+     private Thread mRenderThread = null;
+     private AudioRecord mAudioRecord = null;
+     private AudioTrack mAudioTrack = null;
++    private final AudioRouting.OnRoutingChangedListener mOutputRoutingListener = router -> {
++        Bundle bundle = new Bundle();
++        bundle.putInt(FmListener.CALLBACK_FLAG, FmListener.LISTEN_OUTPUT_CHANGED);
++        notifyActivityStateChanged(bundle);
++    };
+     private static final int SAMPLE_RATE = 44100;
+     private static final int CHANNEL_CONFIG = AudioFormat.CHANNEL_CONFIGURATION_STEREO;
+     private static final int AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT;
+@@ -646,10 +609,6 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         return (mIsRender && (mPowerStatus == POWER_UP) && mIsAudioFocusHeld);
+     }
+
+-    private boolean isSpeakerPhoneOn() {
+-        return (mForcedUseForMedia == AudioSystem.FORCE_SPEAKER);
+-    }
+-
+     /**
+      * open FM device, should be call before power up
+      *
+@@ -738,6 +697,7 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+     private boolean playFrequency(float frequency) {
+         mCurrentStation = FmUtils.computeStation(frequency);
+         FmStation.setCurrentStation(mContext, mCurrentStation);
++        updatePlaybackState(PlaybackState.STATE_PLAYING);
+         // Add notification to the title bar.
+         updatePlayingNotification();
+
+@@ -749,9 +709,6 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         if (!mWakeLock.isHeld()) {
+             mWakeLock.acquire();
+         }
+-        if (mIsSpeakerUsed != isSpeakerPhoneOn()) {
+-            setForceUse(mIsSpeakerUsed);
+-        }
+         if (mRecordState != FmRecorder.STATE_PLAYBACK) {
+             enableFmAudio(true);
+         }
+@@ -794,6 +751,7 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         setMute(true);
+         setRds(false);
+         enableFmAudio(false);
++        updatePlaybackState(PlaybackState.STATE_STOPPED);
+
+         if (!FmNative.powerDown(0)) {
+
+@@ -1102,8 +1060,9 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+      *
+      * @return true if use speaker, otherwise return false
+      */
+-    public boolean isSpeakerUsed() {
+-        return mIsSpeakerUsed;
++    public synchronized boolean isSpeakerUsed() {
++        AudioDeviceInfo device = mAudioTrack == null ? null : mAudioTrack.getRoutedDevice();
++        return device != null && device.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
+     }
+
+     /**
+@@ -1372,12 +1331,23 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+             public boolean onMediaButtonEvent(Intent mediaButtonIntent) {
+                 return listener.handleIntent(mediaButtonIntent);
+             }
++
++            @Override
++            public void onStop() {
++                powerDownAsync();
++            }
++
++            @Override
++            public void onSkipToPrevious() {
++                seekStationAsync(FmUtils.computeFrequency(mCurrentStation), false);
++            }
++
++            @Override
++            public void onSkipToNext() {
++                seekStationAsync(FmUtils.computeFrequency(mCurrentStation), true);
++            }
+         });
+-        mMediaSession.setPlaybackState(new PlaybackState.Builder().setActions(
+-                PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY
+-                | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
+-                | PlaybackState.ACTION_REWIND | PlaybackState.ACTION_SKIP_TO_PREVIOUS
+-                | PlaybackState.ACTION_SKIP_TO_NEXT).build());
++        updatePlaybackState(PlaybackState.STATE_STOPPED);
+         mActivityManager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+         PowerManager powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
+         mWakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, TAG);
+@@ -1393,13 +1363,20 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         mFmServiceHandler = new FmRadioServiceHandler(handlerThread.getLooper());
+
+         openDevice();
+-        // set speaker to default status, avoid setting->clear data.
+-        setForceUse(mIsSpeakerUsed);
+
+         initAudioRecordSink();
+         createRenderThread();
+     }
+
++    private void updatePlaybackState(int state) {
++        mMediaSession.setPlaybackState(new PlaybackState.Builder()
++                .setActions(PlaybackState.ACTION_STOP | PlaybackState.ACTION_SKIP_TO_PREVIOUS
++                        | PlaybackState.ACTION_SKIP_TO_NEXT)
++                .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN,
++                        state == PlaybackState.STATE_PLAYING ? 1.0f : 0.0f)
++                .build());
++    }
++
+     private void registerAudioPortUpdateListener() {
+         if (mAudioPortUpdateListener == null) {
+             mAudioPortUpdateListener = new FmOnAudioPortUpdateListener();
+@@ -1427,6 +1404,7 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+             mAudioTrack = new AudioTrack(AudioManager.STREAM_MUSIC,
+                     SAMPLE_RATE, CHANNEL_CONFIG,
+                     AUDIO_FORMAT, RECORD_BUF_SIZE, AudioTrack.MODE_STREAM);
++            mAudioTrack.addOnRoutingChangedListener(mOutputRoutingListener, null);
+         }
+     }
+
+@@ -1558,6 +1536,7 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+             if (mAudioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
+                 mAudioTrack.stop();
+             }
++            mAudioTrack.removeOnRoutingChangedListener(mOutputRoutingListener);
+             mAudioTrack.release();
+             mAudioTrack = null;
+         }
+@@ -1635,7 +1614,6 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+             }
+         }
+
+-        // When exit, we set the audio path back to earphone.
+         if (mIsNativeScanning || mIsNativeSeeking) {
+             stopScan();
+         }
+@@ -1969,6 +1947,9 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         if (null == mNotificationBuilder) {
+             mNotificationBuilder = new Notification.Builder(mContext, CHANNEL_ID);
+             mNotificationBuilder.setSmallIcon(R.mipmap.ic_launcher);
++            mNotificationBuilder.setStyle(new Notification.MediaStyle()
++                    .setMediaSession(mMediaSession.getSessionToken())
++                    .setShowActionsInCompactView(0, 1, 2));
+             mNotificationBuilder.setShowWhen(false);
+             mNotificationBuilder.setAutoCancel(true);
+
+@@ -2158,10 +2139,6 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+      * @return true, success; false, fail;
+      */
+     public boolean requestAudioFocus() {
+-        if (FmUtils.getIsSpeakerModeOnFocusLost(mContext)) {
+-            setForceUse(true);
+-            FmUtils.setIsSpeakerModeOnFocusLost(mContext, false);
+-        }
+         if (mIsAudioFocusHeld) {
+             return true;
+         }
+@@ -2269,7 +2246,6 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+                     }
+                 }
+                 handlePowerDown();
+-                forceToHeadsetMode();
+                 break;
+
+             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
+@@ -2291,14 +2267,9 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+                     }
+                 }
+                 handlePowerDown();
+-                forceToHeadsetMode();
+                 break;
+
+             case AudioManager.AUDIOFOCUS_GAIN:
+-                if (FmUtils.getIsSpeakerModeOnFocusLost(mContext)) {
+-                    setForceUse(true);
+-                    FmUtils.setIsSpeakerModeOnFocusLost(mContext, false);
+-                }
+                 if ((mPowerStatus != POWER_UP) && mPausedByTransientLossOfFocus) {
+                     final int bundleSize = 1;
+                     mFmServiceHandler.removeMessages(FmListener.MSGID_POWERUP_FINISHED);
+@@ -2319,14 +2290,6 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         }
+     }
+
+-    private void forceToHeadsetMode() {
+-        if (mIsSpeakerUsed && isHeadSetIn()) {
+-            AudioSystem.setForceUse(FOR_PROPRIETARY, AudioSystem.FORCE_NONE);
+-            // save user's option to shared preferences.
+-            FmUtils.setIsSpeakerModeOnFocusLost(mContext, true);
+-        }
+-    }
+-
+     /**
+      * FM Radio listener record
+      */
+@@ -2572,9 +2535,6 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+
+                 // fm exit
+                 case FmListener.MSGID_FM_EXIT:
+-                    if (mIsSpeakerUsed) {
+-                        setForceUse(false);
+-                    }
+                     powerDown();
+                     closeDevice();
+
+diff --git a/src/com/android/fmradio/FmUtils.java b/src/com/android/fmradio/FmUtils.java
+index a24f9f8..7ff08ad 100644
+--- a/src/com/android/fmradio/FmUtils.java
++++ b/src/com/android/fmradio/FmUtils.java
+@@ -61,7 +61,6 @@ public class FmUtils {
+     private static final String FM_LOCATION_LATITUDE = "fm_location_latitude";
+     private static final String FM_LOCATION_LONGITUDE = "fm_location_longitude";
+     private static final String FM_IS_FIRST_TIME_PLAY = "fm_is_first_time_play";
+-    private static final String FM_IS_SPEAKER_MODE = "fm_is_speaker_mode";
+     private static final String FM_IS_FIRST_ENTER_STATION_LIST = "fm_is_first_enter_station_list";
+
+     /**
+@@ -267,29 +266,6 @@ public class FmUtils {
+         return largeIcon;
+     }
+
+-    /**
+-     * Get whether speaker mode is in use when audio focus lost.
+-     * @param context the Context
+-     * @return true for speaker mode, false for non speaker mode
+-     */
+-    public static boolean getIsSpeakerModeOnFocusLost(Context context) {
+-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+-
+-        return prefs.getBoolean(FM_IS_SPEAKER_MODE, false);
+-    }
+-
+-    /**
+-     * Set whether speaker mode is in use.
+-     * @param context the Context
+-     * @param isSpeaker speaker state
+-     */
+-    public static void setIsSpeakerModeOnFocusLost(Context context, boolean isSpeaker) {
+-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+-        SharedPreferences.Editor editor = prefs.edit();
+-        editor.putBoolean(FM_IS_SPEAKER_MODE, isSpeaker);
+-        editor.commit();
+-    }
+-
+     public static boolean hasBuiltInFmAntennaSupport() {
+         return SystemProperties.get("ro.vendor.builtin_fm_antenna_support").equals("1");
+     }

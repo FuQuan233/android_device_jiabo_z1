@@ -59,3 +59,10 @@ FM 收音机使用原厂 MT6627 DSP 补丁和系数。用 `debugfs` 从原厂
 ```sh
 git -C hardware/interfaces apply ../../device/jiabo/z1/patches/audio-aidl-fm-alsa.patch
 ```
+
+收音机的输出键打开 Android 媒体输出选择器，通知也关联到同一个媒体会话。
+保留耳机作为天线时，可以从系统选择器切换到内置扬声器。
+
+```sh
+git -C packages/apps/FMRadio apply ../../../device/jiabo/z1/patches/fmradio-system-output-switcher.patch
+```
