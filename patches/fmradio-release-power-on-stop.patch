@@ -1,0 +1,253 @@
+diff --git a/src/com/android/fmradio/FmMainActivity.java b/src/com/android/fmradio/FmMainActivity.java
+index c362a5b..fc7f55b 100644
+--- a/src/com/android/fmradio/FmMainActivity.java
++++ b/src/com/android/fmradio/FmMainActivity.java
+@@ -373,21 +373,12 @@ public class FmMainActivity extends Activity implements FmFavoriteEditDialog.Edi
+                 mService.initService(mCurrentStation);
+                 powerUpFm();
+             } else {
+-                if (mService.isDeviceOpen()) {
+-                    // tune to station during changing language,we need to tune
+-                    // again when service bind success
+-                    if (mIsTune) {
+-                        tuneStation(mCurrentStation);
+-                        mIsTune = false;
+-                    }
+-                    updateCurrentStation();
+-                    updateMenuStatus();
+-                } else {
+-                    // Normal case will not come here
+-                    // Need to exit FM for this case
+-                    exitService();
+-                    finish();
++                if (mIsTune) {
++                    tuneStation(mCurrentStation);
++                    mIsTune = false;
+                 }
++                updateCurrentStation();
++                updateMenuStatus();
+             }
+         }
+ 
+diff --git a/src/com/android/fmradio/FmService.java b/src/com/android/fmradio/FmService.java
+index 87e68c0..aab75e4 100644
+--- a/src/com/android/fmradio/FmService.java
++++ b/src/com/android/fmradio/FmService.java
+@@ -219,9 +219,7 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+     // Notification target class name
+     private String mTargetClassName = "com.android.fmradio.FmMainActivity";
+     // RDS thread use to receive the information send by station
+-    private Thread mRdsThread = null;
+-    // record whether RDS thread exit
+-    private boolean mIsRdsThreadExit = false;
++    private volatile Thread mRdsThread;
+ 
+     // State variables
+     // Record whether FM is in native scan state
+@@ -621,29 +619,11 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         return mIsDeviceOpen;
+     }
+ 
+-    /**
+-     * close FM device
+-     *
+-     * @return true if close FM device success, false close FM device failed
+-     */
+-    private boolean closeDevice() {
+-        boolean isDeviceClose = false;
+-        if (mIsDeviceOpen) {
+-            isDeviceClose = FmNative.closeDev();
+-            mIsDeviceOpen = !isDeviceClose;
++    private void closeDevice() {
++        if (mIsDeviceOpen && !FmNative.closeDev()) {
++            Log.w(TAG, "Failed to close FM device");
+         }
+-        // quit looper
+-        mFmServiceHandler.getLooper().quit();
+-        return isDeviceClose;
+-    }
+-
+-    /**
+-     * get FM device opened or not
+-     *
+-     * @return true FM device opened, false FM device closed
+-     */
+-    public boolean isDeviceOpen() {
+-        return mIsDeviceOpen;
++        mIsDeviceOpen = false;
+     }
+ 
+     /**
+@@ -666,25 +646,20 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         if (mPowerStatus == POWER_UP) {
+             return true;
+         }
+-        if (!mWakeLock.isHeld()) {
+-            mWakeLock.acquire();
+-        }
+         if (!requestAudioFocus()) {
+-            // activity used for update powerdown menu
+-            mPowerStatus = POWER_DOWN;
+             return false;
+         }
+ 
+-        mPowerStatus = DURING_POWER_UP;
+-
+-        // if device open fail when chip reset, it need open device again before
+-        // power up
+-        if (!mIsDeviceOpen) {
+-            openDevice();
++        if (!mWakeLock.isHeld()) {
++            mWakeLock.acquire();
+         }
++        mPowerStatus = DURING_POWER_UP;
+ 
+-        if (!FmNative.powerUp(frequency)) {
++        if (!openDevice() || !FmNative.powerUp(frequency)) {
++            closeDevice();
+             mPowerStatus = POWER_DOWN;
++            releaseWakeLock();
++            abandonAudioFocus();
+             return false;
+         }
+         mPowerStatus = POWER_UP;
+@@ -734,14 +709,9 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         mFmServiceHandler.sendEmptyMessage(FmListener.MSGID_POWERDOWN_FINISHED);
+     }
+ 
+-    /**
+-     * Power down FM
+-     *
+-     * @return true if power down success
+-     */
+-    private boolean powerDown() {
++    private void powerDown() {
+         if (mPowerStatus == POWER_DOWN) {
+-            return true;
++            return;
+         }
+ 
+         if (mFmRecorder != null) {
+@@ -753,26 +723,15 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         enableFmAudio(false);
+         updatePlaybackState(PlaybackState.STATE_STOPPED);
+ 
++        stopRdsThread();
+         if (!FmNative.powerDown(0)) {
+-
+-            if (isRdsSupported()) {
+-                stopRdsThread();
+-            }
+-            releaseWakeLock();
+-            // Remove the notification in the title bar.
+-            removeNotification();
+-            return false;
++            Log.w(TAG, "Failed to power down FM tuner");
+         }
+-        // activity used for update powerdown menu
++        // The driver drops its FM power vote on the final close.
++        closeDevice();
+         mPowerStatus = POWER_DOWN;
+-
+-        if (isRdsSupported()) {
+-            stopRdsThread();
+-        }
+         releaseWakeLock();
+-        // Remove the notification in the title bar.
+         removeNotification();
+-        return true;
+     }
+ 
+     public int getPowerStatus() {
+@@ -1362,8 +1321,6 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         handlerThread.start();
+         mFmServiceHandler = new FmRadioServiceHandler(handlerThread.getLooper());
+ 
+-        openDevice();
+-
+         initAudioRecordSink();
+         createRenderThread();
+     }
+@@ -1579,9 +1536,7 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         mMediaSession.release();
+         unregisterReceiver(mMediaButtonIntentReceiver);
+         // stop rds first, avoid blocking other native method
+-        if (isRdsSupported()) {
+-            stopRdsThread();
+-        }
++        stopRdsThread();
+         unregisterFmBroadcastReceiver();
+         unregisterSdcardListener();
+         abandonAudioFocus();
+@@ -1653,18 +1608,16 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+      * Start RDS thread to update RDS information
+      */
+     private void startRdsThread() {
+-        mIsRdsThreadExit = false;
+         if (null != mRdsThread) {
+             return;
+         }
+-        mRdsThread = new Thread() {
++        Thread thread = new Thread() {
+             public void run() {
+-                while (true) {
+-                    if (mIsRdsThreadExit) {
+-                        break;
+-                    }
+-
++                while (Thread.currentThread() == mRdsThread) {
+                     int iRdsEvents = FmNative.readRds();
++                    if (Thread.currentThread() != mRdsThread) {
++                        return;
++                    }
+                     if (iRdsEvents != 0) {
+                         Log.d(TAG, "startRdsThread, is rds events: " + iRdsEvents);
+                     }
+@@ -1742,22 +1695,23 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+                         final int hundredMillisecond = 500;
+                         Thread.sleep(hundredMillisecond);
+                     } catch (InterruptedException e) {
+-                        e.printStackTrace();
++                        return;
+                     }
+                 }
+             }
+         };
+-        mRdsThread.start();
++        mRdsThread = thread;
++        thread.start();
+     }
+ 
+     /**
+      * Stop RDS thread to stop listen station RDS change
+      */
+     private void stopRdsThread() {
+-        if (null != mRdsThread) {
+-            // Must call closedev after stopRDSThread.
+-            mIsRdsThreadExit = true;
+-            mRdsThread = null;
++        Thread thread = mRdsThread;
++        mRdsThread = null;
++        if (thread != null) {
++            thread.interrupt();
+         }
+     }
+ 
+@@ -2536,7 +2490,7 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+                 // fm exit
+                 case FmListener.MSGID_FM_EXIT:
+                     powerDown();
+-                    closeDevice();
++                    getLooper().quit();
+ 
+                     bundle = new Bundle(1);
+                     bundle.putInt(FmListener.CALLBACK_FLAG, FmListener.MSGID_FM_EXIT);
+@@ -2710,7 +2664,7 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+      */
+     private void handlePowerDown() {
+         Bundle bundle;
+-        boolean isPowerdown = powerDown();
++        powerDown();
+         bundle = new Bundle(1);
+         bundle.putInt(FmListener.CALLBACK_FLAG, FmListener.MSGID_POWERDOWN_FINISHED);
+         notifyActivityStateChanged(bundle);
