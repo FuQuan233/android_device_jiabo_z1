@@ -101,7 +101,9 @@ PRODUCT_VENDOR_PROPERTIES += \
     media.c2.hal.selection=aidl \
     debug.stagefright.c2inputsurface=-1
 
-PRODUCT_SYSTEM_PROPERTIES += persist.sys.usb.config=adb
+PRODUCT_SYSTEM_PROPERTIES += \
+    persist.sys.usb.config=adb \
+    lineage.updater.uri=https://ota.fuquan.moe/api/v2/devices/{device}/builds
 
 PRODUCT_COPY_FILES += \
     device/jiabo/z1/rootdir/init.metadata.z1.rc:$(TARGET_COPY_OUT_SYSTEM)/etc/init/00-metadata.z1.rc \
