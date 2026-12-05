@@ -12,6 +12,7 @@ hardware/interfaces 13fc23dae0dcd24fc2411d74f54a407999eaf555 health-aidl-z1-serv
 hardware/interfaces 13fc23dae0dcd24fc2411d74f54a407999eaf555 audio-aidl-fm-alsa.patch
 packages/apps/FMRadio 095ae21580f2893b1f00f0bd9b503dc766899ad1 fmradio-system-output-switcher.patch
 packages/apps/FMRadio 095ae21580f2893b1f00f0bd9b503dc766899ad1 fmradio-release-power-on-stop.patch
+packages/apps/FMRadio 095ae21580f2893b1f00f0bd9b503dc766899ad1 fmradio-material3-ui.patch
 system/sepolicy d61fd80832f558d52de026097d30d695634e8b0f platform-storaged-emmc.patch
 system/sepolicy d61fd80832f558d52de026097d30d695634e8b0f platform-media-codec-config.patch
 external/freetype 698bebbc462fd7fbb9847907e3dd52a515c23160 twrp-freetype-visibility.patch
