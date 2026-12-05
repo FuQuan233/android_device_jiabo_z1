@@ -1,0 +1,95 @@
+# Standalone init for the Z1 recovery ramdisk.
+on early-init
+    copy /system/etc/ld.config.txt /linkerconfig/ld.config.txt
+    chmod 0444 /linkerconfig/ld.config.txt
+    start ueventd
+
+on init
+    export PATH /system/bin:/sbin
+    export LD_LIBRARY_PATH /system/lib:/system/lib/bootstrap
+    export ANDROID_ROOT /system
+    export ANDROID_DATA /data
+    export EXTERNAL_STORAGE /sdcard
+    symlink /proc/self/fd/0 /dev/stdin
+    symlink /proc/self/fd/1 /dev/stdout
+    symlink /proc/self/fd/2 /dev/stderr
+    mkdir /cache
+    mkdir /system_root
+    mkdir /sideload
+    mount tmpfs tmpfs /tmp
+    chmod 0775 /tmp
+    chown root shell /tmp
+    mkdir /dev/fscklogs 0770 root system
+
+on late-init
+    trigger fs
+    trigger boot
+
+on fs
+    mount pstore pstore /sys/fs/pstore
+    wait /dev/block/by-name/misc 5
+    mount configfs none /config
+    mkdir /config/usb_gadget/g1
+    write /config/usb_gadget/g1/idVendor 0x18d1
+    write /config/usb_gadget/g1/idProduct 0x4ee7
+    write /config/usb_gadget/g1/bcdUSB 0x0200
+    mkdir /config/usb_gadget/g1/strings/0x409
+    write /config/usb_gadget/g1/strings/0x409/manufacturer Jiabo
+    write /config/usb_gadget/g1/strings/0x409/product "Z1 TWRP"
+    write /config/usb_gadget/g1/strings/0x409/serialnumber ${ro.boot.serialno:-Z1-TWRP}
+    mkdir /config/usb_gadget/g1/configs/b.1
+    write /config/usb_gadget/g1/configs/b.1/MaxPower 500
+    mkdir /config/usb_gadget/g1/functions/ffs.adb
+    mkdir /dev/usb-ffs 0770 shell shell
+    mkdir /dev/usb-ffs/adb 0770 shell shell
+    mount functionfs adb /dev/usb-ffs/adb uid=2000,gid=2000,rmode=0770,fmode=0660
+    setprop sys.usb.configfs 1
+    setprop service.adb.root 1
+    start z1-recovery-usb-controller
+
+on boot
+    start recovery
+
+on property:sys.usb.config=adb
+    start adbd
+
+# TWRP starts minadbd itself for sideload and uses the same FunctionFS mount.
+on property:sys.usb.ffs.ready=1 && property:sys.usb.config=adb && property:sys.usb.controller=*
+    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f1
+    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+    setprop sys.usb.state adb
+
+on property:sys.usb.ffs.ready=1 && property:sys.usb.config=sideload && property:sys.usb.controller=*
+    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f1
+    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+    setprop sys.usb.state sideload
+
+on property:sys.usb.config=none
+    write /config/usb_gadget/g1/UDC none
+    stop adbd
+    rm /config/usb_gadget/g1/configs/b.1/f1
+    setprop sys.usb.ffs.ready 0
+    setprop sys.usb.state none
+
+service ueventd /system/bin/ueventd
+    user root
+    critical
+    seclabel u:r:ueventd:s0
+
+service adbd /system/bin/adbd --root_seclabel=u:r:su:s0 --device_banner=recovery
+    user root
+    disabled
+    socket adbd stream 0660 system system
+    seclabel u:r:adbd:s0
+
+service recovery /system/bin/recovery
+    user root
+    disabled
+    socket recovery stream 0422 system system
+    seclabel u:r:recovery:s0
+
+service z1-recovery-usb-controller /system/bin/sh /system/bin/z1-recovery-usb-controller
+    user root
+    disabled
+    oneshot
+    seclabel u:r:recovery:s0

@@ -23,6 +23,9 @@ $(call declare-container-license-deps,$(INSTALLED_BOOTIMAGE_TARGET),$(INSTALLED_
 UNMOUNTED_NOTICE_VENDOR_DEPS += $(INSTALLED_BOOTIMAGE_TARGET)
 
 ifneq ($(INSTALLED_RECOVERYIMAGE_TARGET),)
+# Recovery's relink rule otherwise treats its source libraries as order-only.
+$(TARGET_RECOVERY_ROOT_OUT)/relink_libraries-timestamp: $(TARGET_OUT_SHARED_LIBRARIES)/libminuitwrp.so
+$(INTERNAL_RECOVERY_RAMDISK_FILES_TIMESTAMP): device/jiabo/z1/recovery/init.rc device/jiabo/z1/recovery/usb-controller.sh
 $(INSTALLED_RECOVERYIMAGE_TARGET): PRIVATE_Z1_PACK := $(z1_boot_packer)
 $(INSTALLED_RECOVERYIMAGE_TARGET): PRIVATE_Z1_SYSTEM_MAP := $(z1_kernel_obj)/System.map
 $(INSTALLED_RECOVERYIMAGE_TARGET): PRIVATE_Z1_RECOVERY_RAMDISK := $(recovery_ramdisk)

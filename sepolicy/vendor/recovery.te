@@ -1,0 +1,4 @@
+recovery_only(`
+    r_dir_file(recovery, sysfs_udc)
+    allow recovery sysfs:dir getattr;
+')

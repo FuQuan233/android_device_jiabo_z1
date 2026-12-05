@@ -74,12 +74,28 @@ BUILD_BROKEN_PLUGIN_VALIDATION += \
 TW_THEME := portrait_mdpi
 TARGET_SCREEN_WIDTH := 240
 TARGET_SCREEN_HEIGHT := 320
+TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
+TW_EXTRA_LANGUAGES := true
+TW_DEFAULT_LANGUAGE := zh_CN
+TW_BRIGHTNESS_PATH := /sys/class/backlight/backlight/brightness
+TW_MAX_BRIGHTNESS := 255
+TW_DEFAULT_BRIGHTNESS := 128
+TW_CUSTOM_BATTERY_PATH := /sys/class/power_supply/mt6323-battery
 TW_USE_LEGACY_BATTERY_SERVICES := true
+TW_NO_HAPTICS := true
+TW_NO_LEGACY_PROPS := true
+TW_EXCLUDE_DEFAULT_USB_INIT := true
+TW_SKIP_ADDITIONAL_FSTAB := true
 TW_EXCLUDE_MTP := true
 TW_EXCLUDE_APEX := true
+TW_EXCLUDE_TWRPAPP := true
 TW_EXCLUDE_NANO := true
 TW_EXCLUDE_BASH := true
 TW_EXCLUDE_PYTHON := true
 TW_NO_EXFAT := true
 TW_INCLUDE_NTFS_3G := false
 include vendor/twrp/config/BoardConfigSoong.mk
+
+BOARD_RECOVERY_IMAGE_PREPARE = \
+    cp device/jiabo/z1/recovery/init.rc $(TARGET_RECOVERY_ROOT_OUT)/system/etc/init/hw/init.rc && \
+    cp device/jiabo/z1/recovery/usb-controller.sh $(TARGET_RECOVERY_ROOT_OUT)/system/bin/z1-recovery-usb-controller

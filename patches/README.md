@@ -36,6 +36,8 @@ m -j24 bootimage vendorimage systemimage
 
 Z1 的 system 和 vendor 使用 ext4。调试版可以用 `adb root` 和 `adb remount` 直接重新挂载为可写。新版 boot 使用 Android 原生 init。
 
+同一产品用 `m -j24 recoveryimage` 构建 TWRP，产物为 `out/target/product/z1/recovery.img`。该镜像使用 Z1 的 32 MiB GPT recovery 分区和当前 Android 内核，支持未加密的 ext4 userdata。
+
 ## 补丁覆盖的功能
 
 - minigbm 的公共补丁沿用 A1260 设备树的 `88415692257d2aaf78f049fa9e6a6b4f73a00e77` 版本。Z1 在此基础上注册 SimpleDRM 后端并使用 `system-uncached` DMA-BUF，以修复 Mali 共享缓冲区的渲染问题。DRM Composer 的最低背光档沿用 A1260 的实现。
