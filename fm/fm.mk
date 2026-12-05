@@ -8,6 +8,11 @@ endif
 
 PRODUCT_PACKAGES += FMRadio Z1HeadphoneOverlay
 
-# Keep the board's tuner settings with its boot image.
-PRODUCT_COPY_FILES += \
-    device/jiabo/z1/fm/fm.prop:$(TARGET_COPY_OUT_RAMDISK)/system/etc/ramdisk/build.prop
+# Publish the tuner settings through the Android property build rules.
+PRODUCT_SYSTEM_PROPERTIES += \
+    ro.fm.chip=26151 \
+    ro.fm.band=1 \
+    ro.fm.low_band=875 \
+    ro.fm.high_band=1080 \
+    ro.fm.seek_space=1 \
+    ro.fm.max_scan_num=40
