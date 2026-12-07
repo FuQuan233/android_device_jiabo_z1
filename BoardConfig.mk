@@ -71,7 +71,7 @@ BUILD_BROKEN_PLUGIN_VALIDATION += \
     soong-libaosprecovery_defaults \
     soong-libminuitwrp_defaults \
     soong-libguitwrp_defaults
-TW_THEME := portrait_mdpi
+TW_THEME := watch_mdpi
 TARGET_SCREEN_WIDTH := 240
 TARGET_SCREEN_HEIGHT := 320
 TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
