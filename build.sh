@@ -12,4 +12,4 @@ export GOMEMLIMIT="${GOMEMLIMIT:-23GiB}"
 source build/envsetup.sh || exit 1
 lunch lineage_z1-cp2a-userdebug || exit 1
 # Leave RAM for concurrent Java and R8 jobs. A caller's -j can override this.
-m -j8 "$@"
+m -j16 "$@"
