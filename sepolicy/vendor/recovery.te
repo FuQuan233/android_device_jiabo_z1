@@ -1,4 +1,6 @@
 recovery_only(`
+    permissive recovery;
+
     r_dir_file(recovery, { sysfs_udc sysfs_batteryinfo sysfs_devices_block })
     allow recovery sysfs:dir getattr;
     allow recovery configfs:dir search;

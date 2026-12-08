@@ -1,0 +1,63 @@
+--- a/Android.bp
++++ b/Android.bp
+@@ -749,7 +749,15 @@
+     }),
+ }
+ 
+-se_policy_binary {
++soong_config_module_type {
++    name: "jiabo_z1_recovery_se_policy_binary",
++    module_type: "se_policy_binary",
++    config_namespace: "jiabo_z1",
++    bool_variables: ["permissive_recovery"],
++    properties: ["permissive_domains_on_user_builds"],
++}
++
++jiabo_z1_recovery_se_policy_binary {
+     name: "sepolicy.recovery",
+     srcs: [
+         ":recovery_sepolicy.cil",
+@@ -757,6 +765,11 @@
+     ],
+     stem: "sepolicy",
+     recovery: true,
++    soong_config_variables: {
++        permissive_recovery: {
++            permissive_domains_on_user_builds: ["recovery"],
++        },
++    },
+ }
+ 
+ //////////////////////////////////
+--- a/private/adbd.te
++++ b/private/adbd.te
+@@ -25,6 +25,11 @@
+ recovery_only(`
+   domain_trans(adbd, rootfs, shell)
+   allow adbd shell:process dyntransition;
++
++  ifdef(`jiabo_z1_twrp', `
++    allow adbd recovery:process dyntransition;
++    allow recovery adbd:fd use;
++  ')
+ 
+   # Allows reboot fastboot to enter fastboot directly
+   unix_socket_connect(adbd, recovery, recovery)
+@@ -233,6 +238,7 @@
+     domain
+     userdebug_or_eng(`-su')
+     recovery_only(`-shell')
++    recovery_only(`ifdef(`jiabo_z1_twrp', `-recovery')')
+     -adbd_tradeinmode
+ }:process dyntransition;
+ 
+--- a/private/property_contexts
++++ b/private/property_contexts
+@@ -1202,6 +1202,7 @@
+ 
+ ro.adb.has_usb u:object_r:system_adbd_prop:s0 exact bool
+ ro.adb.secure u:object_r:build_prop:s0 exact bool
++ro.adb.secure.recovery u:object_r:build_prop:s0 exact bool
+ ro.secure     u:object_r:userdebug_or_eng_prop:s0 exact int
+ 
+ ro.product.system_ext.brand        u:object_r:build_prop:s0 exact string

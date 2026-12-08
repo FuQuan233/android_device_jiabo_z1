@@ -1,0 +1,39 @@
+--- a/daemon/main.cpp
++++ b/daemon/main.cpp
+@@ -224,10 +224,15 @@
+     if (device_unlocked || ANDROID_DEBUGGABLE || __android_log_is_debuggable()) {
+         // If we're on userdebug/eng or the device is unlocked, permit no-authentication.
+         auth_required = android::base::GetBoolProperty("ro.adb.secure", false);
++    }
++#endif
++
+ #if defined(__ANDROID_RECOVERY__)
+-        auth_required &= android::base::GetBoolProperty("ro.adb.secure.recovery", true);
+-#endif
+-    }
++    // A recovery image can opt in to direct USB access on a production build.
++    const bool usb_only = !android::base::GetBoolProperty("ro.adb.secure.recovery", true);
++    auth_required &= !usb_only;
++#else
++    constexpr bool usb_only = false;
+ #endif
+ 
+     // Our external storage path may be different than apps, since
+@@ -268,7 +273,7 @@
+     // on the default port.
+     std::vector<std::string> addrs;
+     std::string prop_addr = android::base::GetProperty("service.adb.listen_addrs", "");
+-    if (prop_addr.empty()) {
++    if (!usb_only && prop_addr.empty()) {
+         std::string prop_port = android::base::GetProperty("service.adb.tcp.port", "");
+         if (prop_port.empty()) {
+             prop_port = android::base::GetProperty("persist.adb.tcp.port", "");
+@@ -295,7 +300,7 @@
+                     android::base::StringPrintf("vsock:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
+             setup_adb(addrs);
+         }
+-    } else {
++    } else if (!usb_only) {
+         addrs = android::base::Split(prop_addr, ",");
+         setup_adb(addrs);
+     }

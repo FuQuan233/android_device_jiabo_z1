@@ -60,6 +60,7 @@ DEVICE_MANIFEST_FILE := device/jiabo/z1/manifest.xml
 DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += device/jiabo/z1/framework_compatibility_matrix.xml
 BOARD_SEPOLICY_DIRS += device/jiabo/z1/sepolicy/vendor
 BOARD_SEPOLICY_M4DEFS += jiabo_z1_twrp=true
+$(call soong_config_set,jiabo_z1,permissive_recovery,true)
 
 BOARD_WPA_SUPPLICANT_DRIVER := NL80211
 WPA_SUPPLICANT_VERSION := VER_0_8_X
@@ -105,4 +106,7 @@ include vendor/twrp/config/BoardConfigSoong.mk
 BOARD_RECOVERY_IMAGE_PREPARE = \
     cp device/jiabo/z1/recovery/init.rc $(TARGET_RECOVERY_ROOT_OUT)/system/etc/init/hw/init.rc && \
     cp device/jiabo/z1/recovery/usb-controller.sh $(TARGET_RECOVERY_ROOT_OUT)/system/bin/z1-recovery-usb-controller && \
-    ln -sf /proc/mounts $(TARGET_RECOVERY_ROOT_OUT)/system/etc/mtab
+    ln -sf /proc/mounts $(TARGET_RECOVERY_ROOT_OUT)/system/etc/mtab && \
+    sed -i -e 's/^ro\.secure=.*/ro.secure=0/' -e '/^ro\.adb\.secure\.recovery=/d' \
+        $(TARGET_RECOVERY_ROOT_OUT)/prop.default && \
+    printf '%s\n' 'ro.adb.secure.recovery=0' >> $(TARGET_RECOVERY_ROOT_OUT)/prop.default
