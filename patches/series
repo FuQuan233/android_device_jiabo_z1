@@ -18,6 +18,7 @@ system/sepolicy d61fd80832f558d52de026097d30d695634e8b0f platform-storaged-emmc.
 system/sepolicy d61fd80832f558d52de026097d30d695634e8b0f platform-media-codec-config.patch
 system/sepolicy d61fd80832f558d52de026097d30d695634e8b0f platform-z1-twrp-enforcing.patch
 system/sepolicy d61fd80832f558d52de026097d30d695634e8b0f platform-z1-twrp-root-adb.patch
+system/sepolicy d61fd80832f558d52de026097d30d695634e8b0f platform-charger-autoboot-property.patch
 packages/modules/adb f83360242ba6a66ae7570e126009ab530eeef120 adb-recovery-usb-no-auth.patch
 external/freetype 698bebbc462fd7fbb9847907e3dd52a515c23160 twrp-freetype-visibility.patch
 bootable/deprecated-ota a60893a68b92701ff76b366c44910915c5f1fed4 deprecated-ota-select-twrp-updater.patch

@@ -1,0 +1,11 @@
+diff --git a/private/property_contexts b/private/property_contexts
+--- a/private/property_contexts
++++ b/private/property_contexts
+@@ -381,6 +381,7 @@
+ 
+ # Charger properties
+ ro.charger.                 u:object_r:charger_prop:s0
++ro.charger_mode_autoboot    u:object_r:charger_config_prop:s0 exact bool
+ sys.boot_from_charger_mode  u:object_r:charger_status_prop:s0 exact int
+ ro.enable_boot_charger_mode u:object_r:charger_config_prop:s0 exact bool
+ ro.product.charger.unplugged_shutdown_time  u:object_r:charger_config_prop:s0 exact int
