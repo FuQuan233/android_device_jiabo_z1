@@ -1,4 +1,14 @@
 recovery_only(`
-    r_dir_file(recovery, sysfs_udc)
+    r_dir_file(recovery, { sysfs_udc sysfs_batteryinfo sysfs_devices_block })
     allow recovery sysfs:dir getattr;
+    allow recovery configfs:dir search;
+    allow recovery init_exec:file getattr;
+    allow recovery linkerconfig_file:dir getattr;
+
+    type z1_twrp_proc_partitions, fs_type, proc_type;
+    allow recovery z1_twrp_proc_partitions:file r_file_perms;
+
+    # TWRP renders through the Z1 DRM card, labelled gpu_device.
+    allow recovery gpu_device:dir r_dir_perms;
+    allow recovery gpu_device:chr_file { rw_file_perms map };
 ')

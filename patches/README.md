@@ -48,7 +48,7 @@ Z1 的 system 和 vendor 使用 ext4。调试版可以用 `adb root` 和 `adb re
 - Health 事件循环先读取到期事件，再重设定时器。Z1 的 AIDL Health 服务替代旧 Health 服务和 charger 构建项。
 - 音频 HAL 从板载 ALSA 读取 FM 调谐器数据，并使用阻塞式 ALSA 读写。收音机使用系统媒体输出选择器，在耳机继续作为天线时可以切换到内置扬声器。
 - SELinux 补丁给 `storaged` 提供只读 eMMC 遥测访问，并允许编解码器列表服务读取媒体配置属性。
-- TWRP 补丁记录当前 Recovery 与 Android 17 源码的构建适配，包括 FreeType 可见性、Recovery 模块以及 TWRP vendor 构建规则。
+- TWRP 补丁包括 Android 17 构建适配，以及 Z1 的 Enforcing 运行支持。界面沿用软件渲染，Recovery 策略为 TWRP 的状态属性、命令管道和内部存储补充权限。
 - OTA 构建支持用 XZ 提取内核配置，通过开关选择 TWRP 的 updater。系统安装 OTA 时，uncrypt 以 root 身份在 /cache 生成块映射，由 TWRP 读取并安装。
 
 FM 使用原厂 MT6627 DSP 补丁和系数。从原厂 `system.img` 的 `/etc/firmware/mt6627/` 提取 `mt6627_fm_v1_patch.bin` 和 `mt6627_fm_v1_coeff.bin`，放入 `vendor/jiabo/z1-wireless/firmware/mt6627/`。这两个文件是同款 Z1 共用的芯片固件。

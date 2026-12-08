@@ -16,8 +16,10 @@ packages/apps/FMRadio 095ae21580f2893b1f00f0bd9b503dc766899ad1 fmradio-release-p
 packages/apps/FMRadio 095ae21580f2893b1f00f0bd9b503dc766899ad1 fmradio-material3-ui.patch
 system/sepolicy d61fd80832f558d52de026097d30d695634e8b0f platform-storaged-emmc.patch
 system/sepolicy d61fd80832f558d52de026097d30d695634e8b0f platform-media-codec-config.patch
+system/sepolicy d61fd80832f558d52de026097d30d695634e8b0f platform-z1-twrp-enforcing.patch
 external/freetype 698bebbc462fd7fbb9847907e3dd52a515c23160 twrp-freetype-visibility.patch
 bootable/deprecated-ota a60893a68b92701ff76b366c44910915c5f1fed4 deprecated-ota-select-twrp-updater.patch
 bootable/recovery 426b747737e7ce9e9e17da5b4d2ba883f296aec7 twrp-recovery-lineage-compat.patch
 bootable/recovery 426b747737e7ce9e9e17da5b4d2ba883f296aec7 twrp-block-ota.patch
+bootable/recovery 426b747737e7ce9e9e17da5b4d2ba883f296aec7 twrp-enforcing-runtime.patch
 vendor/twrp 1b4b1ff73617ff690ea525e1e1955ae9be603cbf twrp-vendor-lineage-compat.patch

@@ -1,0 +1,70 @@
+--- a/private/property.te
++++ b/private/property.te
+@@ -32,6 +32,7 @@
+ system_internal_prop(device_config_tethering_u_or_later_native_prop)
+ system_internal_prop(dmesgd_start_prop)
+ system_internal_prop(fastbootd_protocol_prop)
++system_internal_prop(twrp_config_prop)
+ system_internal_prop(gsid_prop)
+ system_internal_prop(hsum_boot_strategy_prop)
+ system_internal_prop(init_mnt_ns_prop)
+--- a/private/property_contexts
++++ b/private/property_contexts
+@@ -147,6 +147,16 @@
+ # Fastbootd protocol control property
+ fastbootd.protocol    u:object_r:fastbootd_protocol_prop:s0 exact enum usb tcp
+ 
++# TWRP runtime state
++ro.twrp.boot            u:object_r:twrp_config_prop:s0 exact bool
++ro.twrp.version         u:object_r:twrp_config_prop:s0 exact string
++ro.twrp.fastbootd       u:object_r:twrp_config_prop:s0 exact bool
++ro.twrp.target.devices u:object_r:twrp_config_prop:s0 exact string
++twrp.action_complete   u:object_r:twrp_config_prop:s0 exact bool
++twrp.crash_counter     u:object_r:twrp_config_prop:s0 exact int
++fstab.additional       u:object_r:twrp_config_prop:s0 exact bool
++keymaster_ver          u:object_r:twrp_config_prop:s0 exact string
++
+ # adbd protoctl configuration property
+ service.adb.tcp.port    u:object_r:adbd_config_prop:s0 exact int
+ service.adb.transport   u:object_r:adbd_config_prop:s0 exact string
+--- a/private/recovery.te
++++ b/private/recovery.te
+@@ -48,6 +48,7 @@
+ 
+   # Set fastbootd protocol property
+   set_prop(recovery, fastbootd_protocol_prop)
++  set_prop(recovery, twrp_config_prop)
+ 
+   get_prop(recovery, recovery_config_prop)
+ 
+@@ -148,6 +149,16 @@
+   # Create /tmp/recovery.log and execute /tmp/update_binary.
+   allow recovery tmpfs:file { create_file_perms x_file_perms };
+   allow recovery tmpfs:dir create_dir_perms;
++
++  ifdef(`jiabo_z1_twrp', `
++    # Local TWRP commands and the unencrypted media volume used for ZIPs and backups.
++    allow recovery tmpfs:fifo_file create_file_perms;
++    allow recovery { system_data_root_file media_userdir_file }:dir r_dir_perms;
++    allow recovery system_data_file:dir search;
++    allow recovery media_rw_data_file:dir create_dir_perms;
++    allow recovery media_rw_data_file:{ file lnk_file } create_file_perms;
++    neverallow recovery media_rw_data_file:file no_x_file_perms;
++  ')
+ 
+   # Manage files on /cache and /cache/recovery
+   allow recovery { cache_file cache_recovery_file }:dir create_dir_perms;
+@@ -208,11 +219,13 @@
+    data_file_type
+    -cache_file
+    -cache_recovery_file
++   recovery_only(`ifdef(`jiabo_z1_twrp', `-media_rw_data_file')')
+   with_native_coverage(`-method_trace_data_file')
+ }:file { no_w_file_perms no_x_file_perms };
+ neverallow recovery {
+    data_file_type
+    -cache_file
+    -cache_recovery_file
++   recovery_only(`ifdef(`jiabo_z1_twrp', `-media_rw_data_file')')
+   with_native_coverage(`-method_trace_data_file')
+ }:dir no_w_dir_perms;

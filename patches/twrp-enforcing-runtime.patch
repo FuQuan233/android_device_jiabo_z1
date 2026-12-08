@@ -1,0 +1,63 @@
+--- a/libpixelflinger/Android.bp
++++ b/libpixelflinger/Android.bp
+@@ -26,6 +26,10 @@
+ cc_library_static {
+     name: "libpixelflingertwrp-arm",
+     defaults: ["libpixelflingertwrp_defaults"],
++    cflags: select(soong_config_variable("jiabo_z1", "native_arm32_kernel"), {
++        "true": ["-DTWRP_NO_PIXEL_JIT"],
++        default: [],
++    }),
+ 
+     srcs: [
+         "fixed.cpp",
+--- a/libpixelflinger/scanline.cpp
++++ b/libpixelflinger/scanline.cpp
+@@ -57,7 +57,9 @@
+ #   define ANDROID_CODEGEN      ANDROID_CODEGEN_GENERATED
+ #endif
+ 
+-#if defined(__arm__) || (defined(__mips__) && ((!defined(__LP64__) && __mips_isa_rev < 6) || defined(__LP64__))) || defined(__aarch64__)
++// The generic scanline fallback also works with enforcing recovery policies.
++#if !defined(TWRP_NO_PIXEL_JIT) && (defined(__arm__) || defined(__aarch64__) || \
++    (defined(__mips__) && ((!defined(__LP64__) && __mips_isa_rev < 6) || defined(__LP64__))))
+ #   define ANDROID_ARM_CODEGEN  1
+ #else
+ #   define ANDROID_ARM_CODEGEN  0
+--- a/orscmd/orscmd.h
++++ b/orscmd/orscmd.h
+@@ -16,7 +16,7 @@
+ #ifndef __ORSCMD_H
+ #define __ORSCMD_H
+ 
+-#define ORS_INPUT_FILE "/system/bin/orsin"
+-#define ORS_OUTPUT_FILE "/system/bin/orsout"
++#define ORS_INPUT_FILE "/tmp/orsin"
++#define ORS_OUTPUT_FILE "/tmp/orsout"
+ 
+ #endif //__ORSCMD_H
+--- a/twrp-functions.cpp
++++ b/twrp-functions.cpp
+@@ -1195,19 +1195,19 @@
+ }
+ 
+ unsigned long long TWFunc::IOCTL_Get_Block_Size(const char* block_device) {
+-	unsigned long block_device_size;
++	uint64_t block_device_size;
+ 	int ret = 0;
+ 
+ 	int fd = open(block_device, O_RDONLY);
+ 	if (fd < 0) {
+ 		LOGINFO("Find_Partition_Size: Failed to open '%s', (%s)\n", block_device, strerror(errno));
+ 	} else {
+-		ret = ioctl(fd, BLKGETSIZE, &block_device_size);
++		ret = ioctl(fd, BLKGETSIZE64, &block_device_size);
+ 		close(fd);
+ 		if (ret) {
+ 			LOGINFO("Find_Partition_Size: ioctl error: (%s)\n", strerror(errno));
+ 		} else {
+-			return (unsigned long long)(block_device_size) * 512LLU;
++			return block_device_size;
+ 		}
+ 	}
+ 	return 0;
