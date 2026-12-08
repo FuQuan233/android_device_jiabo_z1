@@ -81,8 +81,6 @@ PRODUCT_VENDOR_PROPERTIES += \
     ro.vendor.hwc.use_overlay_planes=false
 
 # Load the private vendor Codec2 store when the original libraries are staged.
-# The stock bridge uses a debug-build capability, so user builds keep software.
-ifneq ($(filter eng userdebug,$(TARGET_BUILD_VARIANT)),)
 ifneq ($(wildcard vendor/jiabo/z1-codec/vcodec-vendor.mk),)
 $(call inherit-product, vendor/jiabo/z1-codec/vcodec-vendor.mk)
 PRODUCT_PACKAGES += \

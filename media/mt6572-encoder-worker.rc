@@ -2,6 +2,5 @@ service vendor.mt6572-encoder-worker /vendor/bin/mt6572-encoder-worker
     class hal
     user mediacodec
     group mediacodec graphics
-    capabilities SYS_RAWIO
     socket mt6572-venc stream 0660 mediacodec mediacodec
     task_profiles ProcessCapacityHigh
