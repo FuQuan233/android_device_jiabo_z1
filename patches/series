@@ -24,4 +24,5 @@ bootable/deprecated-ota a60893a68b92701ff76b366c44910915c5f1fed4 deprecated-ota-
 bootable/recovery 426b747737e7ce9e9e17da5b4d2ba883f296aec7 twrp-recovery-lineage-compat.patch
 bootable/recovery 426b747737e7ce9e9e17da5b4d2ba883f296aec7 twrp-block-ota.patch
 bootable/recovery 426b747737e7ce9e9e17da5b4d2ba883f296aec7 twrp-enforcing-runtime.patch
+bootable/recovery 426b747737e7ce9e9e17da5b4d2ba883f296aec7 minui-charger-display-backend.patch
 vendor/twrp 1b4b1ff73617ff690ea525e1e1955ae9be603cbf twrp-vendor-lineage-compat.patch

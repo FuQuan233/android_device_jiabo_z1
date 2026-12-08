@@ -1,0 +1,67 @@
+diff --git a/minui/graphics.cpp b/minui/graphics.cpp
+index 1569307..f56f043 100755
+--- a/minui/graphics.cpp
++++ b/minui/graphics.cpp
+@@ -655,7 +655,7 @@ int gr_init() {
+   return gr_init(default_backends);
+ }
+ 
+-int gr_init(__attribute__((unused)) std::initializer_list<GraphicsBackend> backends) {
++int gr_init(std::initializer_list<GraphicsBackend> backends) {
+   // pixel_format needs to be set before loading any resources or initializing backends.
+   std::string format = android::base::GetProperty("ro.minui.pixel_format", "");
+   if (format == "ABGR_8888") {
+@@ -678,29 +678,13 @@ int gr_init(__attribute__((unused)) std::initializer_list<GraphicsBackend> backe
+            ret);
+   }
+ 
+-  auto backend = std::unique_ptr<MinuiBackend>{ std::make_unique<MinuiBackendDrm>() };
+-  gr_draw = backend->Init();
+-
+-#ifdef MSM_BSP
+-    if (gr_draw) {
+-        printf("Using overlay graphics.\n");
+-    }
+-#endif
+-
+-
+-    if (!gr_draw) {
+-        backend = std::make_unique<MinuiBackendDrm>();
+-        gr_draw = backend->Init();
+-        if (gr_draw)
+-            printf("Using drm graphics.\n");
+-    }
+-
+-    if (!gr_draw) {
+-        backend = std::make_unique<MinuiBackendFbdev>();
+-        gr_draw = backend->Init();
+-        if (gr_draw)
+-            printf("Using fbdev graphics.\n");
++  std::unique_ptr<MinuiBackend> backend;
++  for (auto type : backends) {
++    backend = create_backend(type);
++    if (backend && (gr_draw = backend->Init())) {
++      break;
+     }
++  }
+ 
+   if (!gr_draw) {
+     return -1;
+@@ -711,12 +695,15 @@ int gr_init(__attribute__((unused)) std::initializer_list<GraphicsBackend> backe
+   overscan_offset_x = gr_draw->width * overscan_percent / 100;
+   overscan_offset_y = gr_draw->height * overscan_percent / 100;
+ 
+-  gr_flip();
+-  gr_flip();
++  gr_draw = backend->Flip();
++  if (gr_draw) {
++    gr_draw = backend->Flip();
++  }
+   if (!gr_draw) {
+     printf("gr_init: gr_draw becomes nullptr after gr_flip\n");
+     return -1;
+   }
++  gr_backend = backend.release();
+ 
+   std::string rotation_str =
+       android::base::GetProperty("ro.minui.default_rotation", "ROTATION_NONE");
