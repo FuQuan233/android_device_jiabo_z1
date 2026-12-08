@@ -38,6 +38,8 @@ Z1 的 system 和 vendor 使用 ext4。调试版可以用 `adb root` 和 `adb re
 
 同一产品用 `m -j24 recoveryimage` 构建 TWRP，产物为 `out/target/product/z1/recovery.img`。该镜像使用 Z1 的 32 MiB GPT recovery 分区和当前 Android 内核，支持未加密的 ext4 userdata。
 
+在 Android 源码根目录运行 `device/jiabo/z1/build.sh otapackage` 构建完整 OTA。OTA 沿用设备构建生成的 boot.img，保留 LK 所需的 MediaTek KERNEL 和 ROOTFS 子头。
+
 ## 补丁覆盖的功能
 
 - minigbm 的公共补丁沿用 A1260 设备树的 `88415692257d2aaf78f049fa9e6a6b4f73a00e77` 版本。Z1 在此基础上注册 SimpleDRM 后端并使用 `system-uncached` DMA-BUF，以修复 Mali 共享缓冲区的渲染问题。DRM Composer 的最低背光档沿用 A1260 的实现。
@@ -47,6 +49,7 @@ Z1 的 system 和 vendor 使用 ext4。调试版可以用 `adb root` 和 `adb re
 - 音频 HAL 从板载 ALSA 读取 FM 调谐器数据，并使用阻塞式 ALSA 读写。收音机使用系统媒体输出选择器，在耳机继续作为天线时可以切换到内置扬声器。
 - SELinux 补丁给 `storaged` 提供只读 eMMC 遥测访问，并允许编解码器列表服务读取媒体配置属性。
 - TWRP 补丁记录当前 Recovery 与 Android 17 源码的构建适配，包括 FreeType 可见性、Recovery 模块以及 TWRP vendor 构建规则。
+- OTA 构建支持用 XZ 提取内核配置，通过开关选择 TWRP 的 updater。系统安装 OTA 时，uncrypt 以 root 身份在 /cache 生成块映射，由 TWRP 读取并安装。
 
 FM 使用原厂 MT6627 DSP 补丁和系数。从原厂 `system.img` 的 `/etc/firmware/mt6627/` 提取 `mt6627_fm_v1_patch.bin` 和 `mt6627_fm_v1_coeff.bin`，放入 `vendor/jiabo/z1-wireless/firmware/mt6627/`。这两个文件是同款 Z1 共用的芯片固件。
 

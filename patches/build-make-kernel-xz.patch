@@ -1,0 +1,14 @@
+diff --git a/core/Makefile b/core/Makefile
+index 65c45cb835d01281314fd418cc4f52947e337d92..bd4132d33551f4503eeace6876e41335bc4f2232 100644
+--- a/core/Makefile
++++ b/core/Makefile
+@@ -5599,6 +5599,9 @@ my_board_extracted_kernel :=
+ my_decompress_tools := \
+     lz4:$(HOST_OUT_EXECUTABLES)/lz4 \
+ 
++ifneq ($(BOARD_KERNEL_XZ),)
++my_decompress_tools += xz:$(BOARD_KERNEL_XZ)
++endif
+ 
+ # BOARD_KERNEL_VERSION can be used to override the values extracted
+ # from INSTALLED_KERNEL_TARGET.

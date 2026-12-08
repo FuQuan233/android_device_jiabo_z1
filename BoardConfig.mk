@@ -9,6 +9,7 @@ TARGET_NO_BOOTLOADER := true
 TARGET_NO_RECOVERY := false
 TARGET_RECOVERY_FSTAB := device/jiabo/z1/rootdir/recovery.fstab
 AB_OTA_UPDATER := false
+BOARD_OTA_USE_TWRP_UPDATER := true
 
 # The stock LK loads a v0 image with MediaTek KERNEL and ROOTFS subheaders.
 BOARD_BOOT_HEADER_VERSION := 0
@@ -19,6 +20,8 @@ BOARD_KERNEL_APPEND_DTBS := mediatek/mt6572-jiabo-z1.dtb
 BOARD_MKBOOTIMG_ARGS := --kernel_offset 0x00008000 --ramdisk_offset 0x01000000 \
     --second_offset 0x00f00000 --tags_offset 0x00000100
 BOARD_CUSTOM_BOOTIMG_MK := device/jiabo/z1/boot/bootimg.mk
+# Keep the MediaTek subheaders emitted by the device's boot image packer in OTA builds.
+BOARD_COPY_BOOT_IMAGE_TO_TARGET_FILES := true
 
 TARGET_KERNEL_SOURCE := kernel/aic/mt6580
 TARGET_KERNEL_ARCH := arm
@@ -30,7 +33,8 @@ TARGET_KERNEL_MIXED_MODE := false
 # The first MiB of DRAM belongs to the firmware on Z1.
 TARGET_KERNEL_ADDITIONAL_FLAGS := -j24 TEXT_OFFSET=0x00108000
 # Use the host XZ Utils for the ARM filter in Kbuild's zImage compressor.
-TARGET_KERNEL_ADDITIONAL_FLAGS += XZ=/usr/bin/xz
+BOARD_KERNEL_XZ := /usr/bin/xz
+TARGET_KERNEL_ADDITIONAL_FLAGS += XZ=$(BOARD_KERNEL_XZ)
 
 # Z1 eMMC GPT layout.
 BOARD_BOOTIMAGE_PARTITION_SIZE := 33554432
@@ -53,6 +57,7 @@ TARGET_COPY_OUT_PRODUCT := system/product
 TARGET_COPY_OUT_SYSTEM_EXT := system/system_ext
 BOARD_AVB_ENABLE := false
 DEVICE_MANIFEST_FILE := device/jiabo/z1/manifest.xml
+DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += device/jiabo/z1/framework_compatibility_matrix.xml
 BOARD_SEPOLICY_DIRS += device/jiabo/z1/sepolicy/vendor
 
 BOARD_WPA_SUPPLICANT_DRIVER := NL80211

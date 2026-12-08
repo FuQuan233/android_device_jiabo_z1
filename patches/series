@@ -1,3 +1,4 @@
+build/make 90d006387398ae6899145e6531a304500cfa0f70 build-make-kernel-xz.patch
 build/soong a528a88bd553d2a449ad9338a3e944b89a164971 soong-memory-tuning.patch
 vendor/lineage 08c3f6db7201e66f3006a1f2742dff929060c995 lineage-kernel-module-detection.patch
 external/minigbm ce79bbee67b3e2ea7abb110e1415e9ceceaa6471 minigbm-mt6580-display-and-lima.patch
@@ -16,5 +17,7 @@ packages/apps/FMRadio 095ae21580f2893b1f00f0bd9b503dc766899ad1 fmradio-material3
 system/sepolicy d61fd80832f558d52de026097d30d695634e8b0f platform-storaged-emmc.patch
 system/sepolicy d61fd80832f558d52de026097d30d695634e8b0f platform-media-codec-config.patch
 external/freetype 698bebbc462fd7fbb9847907e3dd52a515c23160 twrp-freetype-visibility.patch
+bootable/deprecated-ota a60893a68b92701ff76b366c44910915c5f1fed4 deprecated-ota-select-twrp-updater.patch
 bootable/recovery 426b747737e7ce9e9e17da5b4d2ba883f296aec7 twrp-recovery-lineage-compat.patch
+bootable/recovery 426b747737e7ce9e9e17da5b4d2ba883f296aec7 twrp-block-ota.patch
 vendor/twrp 1b4b1ff73617ff690ea525e1e1955ae9be603cbf twrp-vendor-lineage-compat.patch

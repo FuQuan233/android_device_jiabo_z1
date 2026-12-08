@@ -1,0 +1,19 @@
+<compatibility-matrix version="1.0" type="framework">
+    <!-- TWRP stages its legacy health service from the vendor build. -->
+    <hal format="hidl" optional="true">
+        <name>android.hardware.health</name>
+        <version>2.1</version>
+        <interface>
+            <name>IHealth</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>android.hardware.media.c2</name>
+        <version>2</version>
+        <interface>
+            <name>IComponentStore</name>
+            <instance>vendor-software</instance>
+        </interface>
+    </hal>
+</compatibility-matrix>

@@ -1,4 +1,4 @@
-/dev/block/by-name/system /system_root ext4 ro backup=1,flashimg=1
+/dev/block/by-name/system /system ext4 ro backup=1,flashimg=1
 /dev/block/by-name/vendor /vendor ext4 ro backup=1,flashimg=1
 /dev/block/by-name/cache /cache ext4 defaults wipeingui=1
 /dev/block/by-name/userdata /data ext4 defaults backup=1,wipeingui=1,formattable=1

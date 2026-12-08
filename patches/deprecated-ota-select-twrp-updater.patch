@@ -1,0 +1,19 @@
+diff --git a/updater/Android.mk b/updater/Android.mk
+index 2fd56397fe56d14951113116c178cde8ca9c3700..8e26d930e9c529fe4049d99da58134fa98f55a67 100644
+--- a/updater/Android.mk
++++ b/updater/Android.mk
+@@ -12,6 +12,8 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
++ifneq ($(BOARD_OTA_USE_TWRP_UPDATER),true)
++
+ LOCAL_PATH := $(call my-dir)
+ 
+ tune2fs_static_libraries := \
+@@ -116,3 +118,5 @@ inc :=
+ LOCAL_FORCE_STATIC_EXECUTABLE := true
+ 
+ include $(BUILD_EXECUTABLE)
++
++endif

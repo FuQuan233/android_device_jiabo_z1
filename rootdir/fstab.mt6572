@@ -1,5 +1,7 @@
 /dev/block/by-name/system /system ext4 ro wait,first_stage_mount
 /dev/block/by-name/vendor /vendor ext4 ro,noatime wait,first_stage_mount
 /dev/block/by-name/misc /misc emmc defaults defaults
+# Recovery needs the uncrypt block map from the same cache partition.
+/dev/block/by-name/cache /cache ext4 noatime,nosuid,nodev wait,check,nofail
 /dev/block/by-name/userdata /data ext4 noatime,nosuid,nodev wait,check,latemount
 /dev/block/zram0 none swap defaults zramsize=402653184
