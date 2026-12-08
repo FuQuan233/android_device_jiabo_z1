@@ -44,7 +44,7 @@ Z1 的 system 和 vendor 使用 ext4。调试版可以用 `adb root` 和 `adb re
 
 - minigbm 的公共补丁沿用 A1260 设备树的 `88415692257d2aaf78f049fa9e6a6b4f73a00e77` 版本。Z1 在此基础上注册 SimpleDRM 后端并使用 `system-uncached` DMA-BUF，以修复 Mali 共享缓冲区的渲染问题。DRM Composer 的最低背光档沿用 A1260 的实现。
 - USB 框架等待 USB gadget 重新枚举并处理超时。Settings 根据固定设备模式下的 USB 连接状态启用文件传输和照片传输。
-- Connectivity 为 MT6572 和 MT6580 的原生 ARM32 调试版选用内联 BPF 程序，仍检查实际加载结果。共用源码树使用这一份 Connectivity 补丁即可。
+- Connectivity 为 Z1 的 MT6572 原生 ARM32 构建和 MT6580 的调试构建选用内联 BPF 程序，保留实际加载校验。共用源码树使用这一份 Connectivity 补丁即可。
 - Health 事件循环先读取到期事件，再重设定时器。Z1 的 AIDL Health 服务替代旧 Health 服务和 charger 构建项。
 - 音频 HAL 从板载 ALSA 读取 FM 调谐器数据，并使用阻塞式 ALSA 读写。收音机使用系统媒体输出选择器，在耳机继续作为天线时可以切换到内置扬声器。
 - SELinux 补丁给 `storaged` 提供只读 eMMC 遥测访问，并允许编解码器列表服务读取媒体配置属性。

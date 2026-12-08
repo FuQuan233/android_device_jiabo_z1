@@ -5,7 +5,7 @@ index bee2681..fa4be2a 100644
 @@ -44,10 +44,37 @@ install_symlink {
      },
  }
-
+ 
 +// Opt-in for the A1260's native ARM32 kernel bring-up. Other products retain
 +// the upstream architecture requirements.
 +soong_config_module_type {
@@ -35,29 +35,29 @@ index bee2681..fa4be2a 100644
 +
  cc_binary {
      name: "netbpfload",
-
+ 
 -    defaults: ["bpf_cc_defaults"],
 +    defaults: ["bpf_cc_defaults", "a1260_netbpfload_defaults", "jiabo_z1_netbpfload_defaults"],
      cflags: [
          "-Wformat",
          "-Wformat-signedness",
 diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
-index 7ba3247..6a96a4e 100644
+index 7ba3247..f5abefd 100644
 --- a/bpf/loader/NetBpfLoad.cpp
 +++ b/bpf/loader/NetBpfLoad.cpp
 @@ -1348,10 +1348,32 @@ static bool loadObject(const char* const progPath, const bool useLibbpf = true)
  #define APEXROOT "/apex/com.android.tethering"
  #define BPFROOT APEXROOT "/etc/bpf/mainline/"
-
+ 
 +static bool isNativeArm32Bringup() {
 +#if defined(AIC_MT6580_ARM32_BRINGUP) || defined(JIABO_Z1_ARM32_BRINGUP)
 +#ifdef JIABO_Z1_ARM32_BRINGUP
 +    constexpr char hardware[] = "mt6572";
 +#else
++    if (!isUserdebug && !isEng) return false;
 +    constexpr char hardware[] = "mt6580";
 +#endif
-+    return (isUserdebug || isEng) && isArm() && isKernel32Bit() &&
-+           isUserspace32bit() && isKernelVersion(6, 18) &&
++    return isArm() && isKernel32Bit() && isUserspace32bit() && isKernelVersion(6, 18) &&
 +           GetProperty("ro.hardware", "") == hardware;
 +#else
 +    return false;
@@ -69,27 +69,27 @@ index 7ba3247..6a96a4e 100644
      // b/494690861: funcs may trigger Real-time Kernel Protection (RKP)
 -    bool funcs = isAtLeast26Q2 && isAtLeastKernelVersion(6, 6, 118);
 +    // ARM32 JIT cannot link BPF subprograms/callbacks. Use the existing
-+    // inline variants, with the same maps and policies, for this debug port.
++    // inline variants, with the same maps and policies, on native ARM32.
 +    const bool nativeArm32 = isNativeArm32Bringup();
 +    bool funcs = isAtLeast26Q2 && isAtLeastKernelVersion(6, 6, 118) && !nativeArm32;
 +    if (nativeArm32) {
 +        ALOGI("Loading inline DSCP/netd BPF programs; "
 +              "ARM32 JIT subprogram calls unavailable.");
 +    }
-
+ 
      if (!loadObject(BPFROOT "offload.o", /*libbpf*/false)) return false;
      if (!loadObject(BPFROOT "test.o")) return false;
 @@ -1516,6 +1538,16 @@ static int doLoad(char** argv, char * const envp[]) {
-
+ 
      const int first_api_level = GetIntProperty("ro.board.first_api_level", api_level_full / 100);
-
+ 
 +    // This board runs native ARM32 userspace on an ARM32 6.18 kernel. It does
 +    // not use the 32-on-64 compat interfaces discussed below. Allow the actual
-+    // BPF syscalls, map operations and verifier checks to diagnose this port;
-+    // keep every functional failure fatal. This is not a VTS compliance claim.
++    // BPF syscalls, map operations and verifier checks to determine whether
++    // loading can proceed. Keep every functional failure fatal.
 +    const bool nativeArm32Bringup = isNativeArm32Bringup();
 +    if (nativeArm32Bringup) {
-+        ALOGW("Testing native ARM32 on Linux 6.18; "
++        ALOGW("Using native ARM32 on Linux 6.18; "
 +              "architecture policy exemptions enabled, BPF validation retained.");
 +    }
 +
@@ -103,20 +103,20 @@ index 7ba3247..6a96a4e 100644
 -        if (!isTV()) return 8;
 +        if (!isTV() && !nativeArm32Bringup) return 8;
      }
-
+ 
      if (isKernel32Bit() && isAtLeast25Q2) {
          ALOGE("Android 25Q2 requires 64 bit kernel.");
 -        return 9;
 +        if (!nativeArm32Bringup) return 9;
      }
-
+ 
      // 6.6 is highest version supported by Android V, so this is effectively W+ (sdk=36+)
      if (isKernel32Bit() && isAtLeastKernelVersion(6, 7)) {
          ALOGE("Android platform with 32 bit kernel version >= 6.7.0 is unsupported");
 -        return 10;
 +        if (!nativeArm32Bringup) return 10;
      }
-
+ 
      // Various known ABI layout issues, particularly wrt. bpf and ipsec/xfrm.
 @@ -1670,7 +1702,7 @@ static int doLoad(char** argv, char * const envp[]) {
          if (isArm() && (isTV() || isWear())) {
@@ -134,5 +134,5 @@ index 7ba3247..6a96a4e 100644
 -        return 14;
 +        if (!nativeArm32Bringup) return 14;
      }
-
+ 
      if (isAtLeast25Q2) {
